@@ -1071,7 +1071,8 @@ const TAFELN = {
     const m = finde(wahl.id), s = steht()[m.id], grad = s && Math.round(((s.r * 180 / Math.PI) % 360 + 360) % 360)
     return kopf(m.name) + (s ? warnungen(m, s).map(w => `<p class="warnung">${esc(w)}</p>`).join('') : '') + `<label>Name<input id="f-name" data-f="name" value="${esc(m.name)}"></label>${massZeile(m, 'w')}${massZeile(m, 'd')}${massZeile(m, 'h')}${s ? '<p>Die gelbe Kante bleibt stehen.</p>' : ''}` +
       `<div class="wahl">${Object.entries(PLATZ).map(([k, n]) => `<button data-t="platz" data-w="${k}" class="${m.platz === k ? 'an' : ''}">${n}</button>`).join('')}</div>` +
-      (!s ? '<button class="haupt" data-t="hin" data-w="' + m.id + '" style="width:100%">Hinstellen</button>' : m.platz === 'wand' ? zahl('y', 'Unterkante über dem Boden cm', cm(s.y), 'min="0"') : `<div class="reihe"><button data-t="dreh" data-w="90">90° links</button><button data-t="dreh" data-w="-90">90° rechts</button></div><label>Drehung <span id="grad">${grad}</span>°<input type="range" id="f-r" data-f="r" min="0" max="359" value="${grad}"></label><div class="reihe"><button data-t="rasten">${rasten ? 'Einrasten ist an' : 'Einrasten ist aus'}</button></div>`) +
+      (!s ? '<button class="haupt" data-t="hin" data-w="' + m.id + '" style="width:100%">Hinstellen</button>' : m.platz === 'wand' ? zahl('y', 'Unterkante über dem Boden cm', cm(s.y), 'min="0"') : `<div class="reihe"><button data-t="dreh" data-w="90">90° links</button><button data-t="dreh" data-w="-90">90° rechts</button></div><label>Drehung <span id="grad">${grad}</span>°<input type="range" id="f-r" data-f="r" min="0" max="359" value="${grad}"></label>`) +
+      (s ? `<div class="reihe">${m.platz === 'wand' ? '' : `<button data-t="rasten" class="${rasten ? '' : 'haupt'}">Einrasten: ${rasten ? 'an' : 'aus'}</button>`}<button data-t="linien" class="${roteLinien ? '' : 'haupt'}">Rote Linien: ${roteLinien ? 'an' : 'aus'}</button></div>` : '') +
       (OPTIONEN[m.typ] ?? []).filter(([k]) => !(m.opt.stange === 'nein' && ['ablage', 'scheiben'].includes(k)) && !(m.opt.schirm === '0' && k === 'lage') && !(m.opt.rechner === 'nein' && k === 'seite')).map(([k, name, werte]) => `<h3>${name}</h3><div class="wahl viele">${werte.map(([w, n]) => `<button data-t="opt" data-w="${k}:${w}" class="${m.opt[k] === w ? 'an' : ''}">${n}</button>`).join('')}</div>`).join('') +
       '<h3>Farbe</h3>' + farbwahl(FARBEN, m.farbe) + `<div class="reihe">${s ? '<button data-t="ablage">In die Ablage</button>' : ''}<button data-t="doppelt">Duplizieren</button><button class="weg" data-t="loeschen">Löschen</button></div>`
   },
@@ -1103,7 +1104,7 @@ function zeigeTafel(name) {
 }
 function knoepfe() {
   $('b-variante').textContent = plan.varianten[plan.akt].name + ' ▾'; $('b-undo').disabled = !zurueck.length; $('b-redo').disabled = !vor.length
-  $('b-oben').textContent = blick.neig < 0.2 ? 'Schräg' : 'Von oben'; $('b-waende').textContent = waendeHoch ? 'Wände flach' : 'Wände hoch'; $('b-rasten').textContent = rasten ? 'Einrasten: an' : 'Einrasten: aus'; $('b-rasten').classList.toggle('aus', !rasten); $('b-linien').textContent = roteLinien ? 'Rote Linien: an' : 'Rote Linien: aus'; $('b-linien').classList.toggle('aus', !roteLinien)
+  $('b-oben').textContent = blick.neig < 0.2 ? 'Schräg' : 'Von oben'; $('b-waende').textContent = waendeHoch ? 'Wände flach' : 'Wände hoch'
   $('bauen').hidden = !wandModus; $('unten').hidden = $('ansicht').hidden = !!wandModus
 }
 const TUN = {
@@ -1124,8 +1125,8 @@ const TUN = {
     massStart = null; geaendert(); zeigeTafel(tafel)
   },
   anker(a) { anker[a[0]] = +a.slice(1); zeigeTafel(tafel); zeigeWahl() },
-  rasten() { rasten = !rasten; try { localStorage.setItem('raumplaner-einrasten', rasten ? 'an' : 'aus') } catch { /* dann gilt es nur bis zum Schließen */ } knoepfe(); if (tafel === 'moebelstueck') zeigeTafel(tafel); melde(rasten ? 'Möbel rasten wieder an Wänden und Nachbarn ein.' : 'Möbel lassen sich frei schieben und behalten ihre Drehung.') },
-  linien() { roteLinien = !roteLinien; try { localStorage.setItem('raumplaner-linien', roteLinien ? 'an' : 'aus') } catch { /* dann gilt es nur bis zum Schließen */ } knoepfe(); zeigeWahl() },
+  rasten() { rasten = !rasten; try { localStorage.setItem('raumplaner-einrasten', rasten ? 'an' : 'aus') } catch { /* dann gilt es nur bis zum Schließen */ } zeigeTafel(tafel) },
+  linien() { roteLinien = !roteLinien; try { localStorage.setItem('raumplaner-linien', roteLinien ? 'an' : 'aus') } catch { /* dann gilt es nur bis zum Schließen */ } zeigeTafel(tafel); zeigeWahl() },
   dreh(g) { const m = finde(wahl.id), s = steht()[m.id]; dreheMoebel(m, s.r + g * Math.PI / 180); einrasten(m, s); geaendert(); zeigeTafel(tafel) },
   farbe(f) { if (tafel === 'raum') raumVon(wahl.id).boden = f; else finde(wahl.id).farbe = f; geaendert(); zeigeTafel(tafel) },
   ablage() { delete steht()[wahl.id]; wahl = null; geaendert(); zeigeTafel('moebel') },
@@ -1180,7 +1181,7 @@ $('tafel').addEventListener('change', async e => {
 const klick = (k, f) => $(k).addEventListener('click', f)
 klick('b-scan', scannen); klick('b-raeume', () => zeigeTafel('raeume')); klick('b-moebel', () => zeigeTafel('moebel')); klick('b-liste', () => zeigeTafel('liste')); klick('b-menue', () => zeigeTafel('menue')); klick('b-variante', () => zeigeTafel('varianten'))
 klick('b-undo', () => springe(zurueck, vor)); klick('b-redo', () => springe(vor, zurueck)); klick('b-fertig', () => { wandModusAus(); kameraAufAlles() }); for (const a of Object.keys(OEFFNUNG)) klick('b-' + a, () => luckeDazu(a))
-klick('b-oben', () => kameraAufAlles(blick.neig >= 0.2)); klick('b-rasten', TUN.rasten); klick('b-linien', TUN.linien); klick('b-waende', () => { waendeHoch = !waendeHoch; knoepfe(); neuMalen() })
+klick('b-oben', () => kameraAufAlles(blick.neig >= 0.2)); klick('b-waende', () => { waendeHoch = !waendeHoch; knoepfe(); neuMalen() })
 addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); e.shiftKey ? springe(vor, zurueck) : springe(zurueck, vor) } })
 
 try { plan = await laden() } catch (e) { plan = beispielPlan(); melde('Der gespeicherte Plan ließ sich nicht öffnen: ' + e.message) }
