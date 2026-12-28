@@ -1,7 +1,6 @@
 // Raumplaner: Plan (Daten), 3D-Ansicht, Bedienung und Umwandlung des Raumscans.
 // Alle Längen sind in Metern gespeichert, die Bedienung zeigt Zentimeter.
 import * as THREE from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
@@ -14,6 +13,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'
 const cm = m => Math.round(m * 100)
 const klemm = (v, a, b) => Math.max(a, Math.min(b, v))
 const WAND = 0.08, FLACH = 0.08
+const INNENWAND = 0.1 // Abstand zweier angedockter Räume, also die Dicke der Wand dazwischen
 
 // ---------- Vorlagen für Möbel: Name, Breite, Tiefe, Höhe, Farbe, Platz ----------
 const T = {
@@ -49,7 +49,7 @@ function beispielPlan() {
   p.raeume = [
     { id: id(), name: 'Wohnzimmer', h: 2.55, boden: BODEN[0], ecken: [[0, 0], [5.2, 0], [5.2, 3.4], [3.9, 4.4], [0, 4]], luecken: [o('fenster', 0, 2.2, 1.6), o('tuer', 3, 2.7)] },
     { id: id(), name: 'Schlafzimmer', h: 2.55, boden: BODEN[1], ecken: [[5.4, 0], [9.2, 0], [8.9, 3.4], [5.4, 3.4]], luecken: [o('fenster', 0, 1.9, 1.4), o('tuer', 2, 2.6)] },
-    { id: id(), name: 'Flur', h: 2.55, boden: BODEN[3], ecken: [[0, 4.2], [3.95, 4.6], [5.3, 3.6], [8.9, 3.6], [8.9, 5], [0, 5.7]], luecken: [o('tuer', 0, 1.25), o('tuer', 2, 1), o('tuer', 3, 0.7)] },
+    { id: id(), name: 'Flur', h: 2.55, boden: BODEN[3], ecken: [[0, 4.2], [3.95, 4.6], [5.3, 3.6], [8.9, 3.6], [8.9, 5], [0, 5.7]], luecken: [o('tuer', 3, 0.7)] },
   ]
   const s = (typ, x, z, grad, y = 0) => { const m = moebel(typ); p.moebel.push(m); jetzt[m.id] = { x, z, r: grad * Math.PI / 180, y } }
   s('sofa', 0.45, 2, 90); s('teppich', 1.9, 2, 90); s('tisch', 1.85, 2, 90); s('kommode', 4.975, 1.6, -90); s('pflanze', 4.9, 0.32, 0)
@@ -79,6 +79,7 @@ async function laden() {
 }
 function pruefe(p) {
   if (p?.v !== 1 || !Array.isArray(p.raeume) || !Array.isArray(p.moebel) || !p.varianten?.length) throw new Error('Das ist kein Raumplaner-Plan.')
+  doppelteWeg(p.raeume)
   return p
 }
 // Nach jeder Änderung aufrufen: merkt sich den alten Stand für „Rückgängig“, speichert und zeichnet neu.
@@ -92,7 +93,7 @@ function springe(von, nach) {
   if (!von.length) return
   nach.push(stand); stand = von.pop(); plan = JSON.parse(stand); speichern()
   if (wahl && !(wahl.art === 'moebel' ? finde(wahl.id) : raumVon(wahl.id))) { wahl = null; zeigeTafel(null) }
-  if (wandModus && !raumVon(wandModus.raum)) wandModusAus()
+  if (wandModus) { if (raumVon(wandModus.raum)) { wandModus = { raum: wandModus.raum }; zeigeTafel(null) } else wandModusAus() }
   baue(); knoepfe(); if (tafel) zeigeTafel(tafel)
 }
 function setzePlan(p) { plan = p; wahl = null; wandModusAus(); zeigeTafel(null); geaendert(); kameraAufAlles() }
@@ -103,6 +104,24 @@ const kanten = raum => raum.ecken.map(([x, z], i) => {
   const [a, b] = raum.ecken[(i + 1) % raum.ecken.length], l = Math.hypot(a - x, b - z) || 1e-6, dx = (a - x) / l, dz = (b - z) / l
   return { i, raum, x, z, l, dx, dz, nx: -dz, nz: dx }
 })
+// Türen und Fenster gehören zu einem Raum, gelten aber auch für den Nachbarraum an derselben Wand.
+// Liefert alle Lücken eines Raums: { o: Lücke, von: Raum, wand, bei } mit der Lage aus Sicht dieses Raums.
+function alleLuecken(raum, raeume = plan.raeume) {
+  const liste = raum.luecken.map(o => ({ o, von: raum, wand: o.wand, bei: o.bei })), ks = kanten(raum)
+  for (const n of raeume) if (n !== raum && n.luecken.length) { const nk = kanten(n); for (const o of n.luecken) {
+    const q = nk[o.wand], x = q.x + q.dx * o.bei, z = q.z + q.dz * o.bei
+    for (const k of ks) {
+      const bei = (x - k.x) * k.dx + (z - k.z) * k.dz, ab = (x - k.x) * k.nx + (z - k.z) * k.nz
+      if (k.dx * q.dx + k.dz * q.dz > -0.98 || Math.abs(ab) > 0.4 || bei < 0.1 || bei > k.l - 0.1 || liste.some(l => l.von === raum && l.wand === k.i && Math.abs(l.bei - bei) < (l.o.w + o.w) / 2)) continue
+      liste.push({ o, von: n, wand: k.i, bei }); break
+    }
+  } }
+  return liste
+}
+// Haben zwei Räume dieselbe Tür doppelt (zum Beispiel von beiden Seiten gescannt), bleibt nur eine übrig
+function doppelteWeg(raeume) {
+  raeume.forEach((r, i) => { r.luecken = r.luecken.filter(o => { const k = kanten(r)[o.wand], x = k.x + k.dx * o.bei, z = k.z + k.dz * o.bei; return !raeume.slice(0, i).some(n => n.luecken.some(u => { const q = kanten(n)[u.wand]; return k.dx * q.dx + k.dz * q.dz < -0.95 && Math.hypot(x - q.x - q.dx * u.bei, z - q.z - q.dz * u.bei) < 0.5 })) }) })
+}
 function drin(ecken, x, z) {
   let innen = false
   for (let i = 0, j = ecken.length - 1; i < ecken.length; j = i++) {
@@ -144,8 +163,9 @@ function warnungen(m, s) {
   if (!rand.every((p, i) => { const q = rand[(i + 1) % 4]; return drin(raum.ecken, ...p) && drin(raum.ecken, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2) })) w.push('Ragt in die Wand')
   if (s.y + m.h > raum.h + 0.005) w.push('Ist höher als der Raum')
   for (const n of plan.moebel) { const t = steht()[n.id]; if (n !== m && t && hoehenTreffen(m, s, n, t) && (ueberlappt(m, s, n, t)?.tief ?? 0) > 0.01) w.push('Überschneidet sich mit ' + n.name) }
-  if (s.y < 1.9 && m.h > 0.03) for (const k of kanten(raum)) for (const o of raum.luecken) if (o.wand === k.i && o.art !== 'fenster') {
-    const t = Math.min(o.w, 0.8), zone = { w: o.w - 0.04, d: t }, ort = { x: k.x + k.dx * o.bei + k.nx * t / 2, z: k.z + k.dz * o.bei + k.nz * t / 2, r: Math.atan2(k.nx, k.nz) }
+  if (s.y < 1.9 && m.h > 0.03) for (const { o, wand, bei } of alleLuecken(raum)) if (o.art !== 'fenster') {
+    const k = kanten(raum)[wand]
+    const t = Math.min(o.w, 0.8), zone = { w: o.w - 0.04, d: t }, ort = { x: k.x + k.dx * bei + k.nx * t / 2, z: k.z + k.dz * bei + k.nz * t / 2, r: Math.atan2(k.nx, k.nz) }
     if ((ueberlappt(m, s, zone, ort)?.tief ?? 0) > 0.02) w.push(o.art === 'tuer' ? 'Steht vor einer Tür' : 'Steht im Durchgang')
   }
   return [...new Set(w)]
@@ -174,7 +194,7 @@ function anWand(m, s, k, t, y) {
 const naechsteWand = (x, z, waende) => waende.map(k => { const t = klemm((x - k.x) * k.dx + (z - k.z) * k.dz, 0, k.l); return { k, t, ab: Math.hypot(x - k.x - k.dx * t, z - k.z - k.dz * t) } }).sort((a, b) => a.ab - b.ab)[0]
 
 function hinstellen(m, raum) {
-  raum ??= raumVon(wahl?.art === 'raum' ? wahl.id : null) ?? raumBei(steuer.target.x, steuer.target.z) ?? plan.raeume[0]
+  raum ??= raumVon(wahl?.art === 'raum' ? wahl.id : null) ?? raumBei(blick.x, blick.z) ?? plan.raeume[0]
   if (!raum) return melde('Leg zuerst einen Raum an.')
   const [mx, mz] = mitte(raum), s = { x: mx, z: mz, r: 0, y: 0 }
   if (m.platz === 'wand') { const k = kanten(raum).sort((a, b) => b.l - a.l)[0]; anWand(m, s, k, k.l / 2, 1.3) } else {
@@ -184,15 +204,14 @@ function hinstellen(m, raum) {
     }
     if (m.platz === 'oben') s.y = ablageHoehe(m, s)
   }
-  steht()[m.id] = s; wahl = { art: 'moebel', id: m.id }; geaendert(); zeigeTafel('moebelstueck'); groesse(); kameraAufRaum(raum)
+  steht()[m.id] = s; wahl = { art: 'moebel', id: m.id }; geaendert(); zeigeTafel('moebelstueck'); insBild(s.x, s.z)
 }
 
 // ---------- 3D-Ansicht ----------
 const maler = new THREE.WebGLRenderer({ canvas: $('bild'), antialias: true })
 maler.shadowMap.enabled = true
 maler.shadowMap.type = THREE.PCFShadowMap
-const szene = new THREE.Scene(), kamera = new THREE.PerspectiveCamera(38, 1, 0.1, 200), steuer = new OrbitControls(kamera, $('bild'))
-steuer.maxPolarAngle = 1.4; steuer.minDistance = 1.5; steuer.maxDistance = 60; steuer.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }
+const szene = new THREE.Scene(), kamera = new THREE.PerspectiveCamera(38, 1, 0.1, 200)
 szene.add(new THREE.HemisphereLight('#ffffff', '#8fb0aa', 1.9))
 const sonne = new THREE.DirectionalLight('#fff4e0', 2.1)
 sonne.castShadow = true; sonne.shadow.mapSize.set(2048, 2048); sonne.shadow.bias = -0.0004; sonne.shadow.normalBias = 0.02
@@ -247,7 +266,7 @@ function baueRaum(raum) {
   const form = new THREE.Shape(raum.ecken.map(([x, z]) => new THREE.Vector2(x, -z)))
   const boden = new THREE.Mesh(new THREE.ShapeGeometry(form), stoff(raum.boden)); boden.rotation.x = -Math.PI / 2; boden.position.y = 0.004; boden.receiveShadow = true; boden.userData.raum = raum.id
   welt.add(boden); boeden.push(boden)
-  const ks = kanten(raum), m = stoff(pappe)
+  const ks = kanten(raum), m = stoff(pappe), luecken = alleLuecken(raum)
   for (const k of ks) {
     const g = new THREE.Group(), hoch = new THREE.Group(), flach = new THREE.Group(); g.add(hoch, flach)
     g.position.set(k.x, 0, k.z); g.rotation.y = Math.atan2(k.nx, k.nz); welt.add(g)
@@ -258,8 +277,8 @@ function baueRaum(raum) {
     const a0 = -(sinV > 0 ? Math.min(WAND * 1.5, WAND * sinV / (1 + cosV + 1e-6)) : 0), b0 = k.l + ueber(n)
     const stueck = (a, b, y0, y1, ziel = hoch) => { if (b - a > 0.001 && y1 - y0 > 0.001) quader(ziel, b - a, y1 - y0, WAND, (a + b) / 2, y0, -WAND / 2, m) }
     let x = a0, xf = a0
-    for (const o of raum.luecken.filter(o => o.wand === k.i).sort((p, q) => p.bei - q.bei)) {
-      const a = klemm(o.bei - o.w / 2, x, b0), b = klemm(o.bei + o.w / 2, a, b0), oben = Math.min(raum.h, o.y + o.h)
+    for (const { o, bei } of luecken.filter(l => l.wand === k.i).sort((p, q) => p.bei - q.bei)) {
+      const a = klemm(bei - o.w / 2, x, b0), b = klemm(bei + o.w / 2, a, b0), oben = Math.min(raum.h, o.y + o.h)
       stueck(x, a, 0, raum.h); stueck(a, b, 0, o.y); stueck(a, b, oben, raum.h); x = b
       if (o.y < FLACH) { stueck(xf, a, 0, FLACH, flach); xf = b }
       if (o.art === 'fenster') quader(hoch, b - a, oben - o.y, 0.015, (a + b) / 2, o.y, -WAND / 2, stoff('#a9dbe8', { transparent: true, opacity: 0.45, roughness: 0.1 })).castShadow = false
@@ -295,7 +314,7 @@ function zeigeWahl() {
   const marke = (el, x, y, z) => { $('marken').append(el); marken.push({ el, ort: new THREE.Vector3(x, y, z) }); return el }
   const schild = (art, text, x, y, z, tag = 'div') => { const el = document.createElement(tag); el.className = art; el.textContent = text; return marke(el, x, y, z) }
   const linie = (p, farbe, dicht = 1) => { const l = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(p, 3)), new THREE.LineBasicMaterial({ color: farbe, depthTest: false, transparent: true, opacity: dicht })); l.renderOrder = 9; extra.add(l) }
-  if (wandModus) return zeigeWandModus(marke, schild)
+  if (wandModus) return zeigeWandModus(marke, schild, linie)
   for (const raum of plan.raeume) { const [x, z] = mitte(raum); schild('raumname', raum.name, x, 0.02, z) }
   for (const m of plan.moebel) {
     const s = steht()[m.id]; if (!s) continue
@@ -330,17 +349,16 @@ const neuMalen = () => { malen = true }
 const punkt = new THREE.Vector3()
 function schleife() {
   requestAnimationFrame(schleife)
-  steuer.update()
   if (!malen) return
   malen = false
-  const hoch = waendeHoch && !wandModus && steuer.getPolarAngle() > 0.2
+  const hoch = waendeHoch && !wandModus && blick.neig > 0.2
   const s = wahl?.art === 'moebel' && steht()[wahl.id], imBlick = wahl?.art === 'raum' ? wahl.id : s && finde(wahl.id).platz === 'wand' ? raumBei(s.x, s.z)?.id : null
   for (const { k, hoch: h, flach, innen } of waende) { const auf = hoch && (!innen || k.raum.id === imBlick) && (kamera.position.x - k.x) * k.nx + (kamera.position.z - k.z) * k.nz > 0; h.visible = auf; flach.visible = !auf }
   maler.render(szene, kamera)
   const b = $('buehne').clientWidth, h = $('buehne').clientHeight
-  for (const { el, ort } of marken) { punkt.copy(ort).project(kamera); el.style.transform = `translate(${(punkt.x + 1) * b / 2}px,${(1 - punkt.y) * h / 2}px) translate(-50%,-50%)` }
+  const proMeter = h / 2 / Math.tan(kamera.fov * Math.PI / 360) / blick.weit
+  for (const { el, ort, dx = 0, dy = 0, platz } of marken) { punkt.copy(ort).project(kamera); el.style.transform = `translate(${(punkt.x + 1) * b / 2 + dx}px,${(1 - punkt.y) * h / 2 + dy}px) translate(-50%,-50%)`; el.style.visibility = platz * proMeter < 76 ? 'hidden' : '' }
 }
-steuer.addEventListener('change', neuMalen)
 function groesse() {
   const b = $('buehne').clientWidth, h = $('buehne').clientHeight; if (!b || !h) return
   maler.setPixelRatio(Math.min(devicePixelRatio, 2)); maler.setSize(b, h, false); kamera.aspect = b / h; kamera.updateProjectionMatrix(); neuMalen()
@@ -350,49 +368,69 @@ const farbenLesen = () => { szene.background = new THREE.Color(getComputedStyle(
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', farbenLesen)
 new MutationObserver(farbenLesen).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
 
+// Kamera: Punkt am Boden, um den sie kreist, dazu Abstand, Drehung und Neigung (0 = senkrecht von oben)
+const blick = { x: 0, z: 0, weit: 10, dreh: 0, neig: 0.64 }
+function kameraSetzen() {
+  blick.weit = klemm(blick.weit, 1.5, 60); blick.neig = klemm(blick.neig, 0, 1.35)
+  const s = Math.sin(blick.neig), sd = Math.sin(blick.dreh), cd = Math.cos(blick.dreh)
+  kamera.up.set(-sd, 0, -cd); kamera.position.set(blick.x + blick.weit * s * sd, blick.weit * Math.cos(blick.neig), blick.z + blick.weit * s * cd)
+  kamera.lookAt(blick.x, 0, blick.z); kamera.updateMatrixWorld(); neuMalen()
+}
+// Der Teil der Bühne, den die Tafel nicht verdeckt
+function frei() { const b = $('buehne').clientWidth, h = $('buehne').clientHeight, t = $('tafel'); return t.hidden ? { b, h } : innerWidth > 760 ? { b: b - t.offsetWidth, h } : { b, h: h - t.offsetHeight } }
+const bodenBei = (x, y) => { zielen({ clientX: x + $('bild').getBoundingClientRect().left, clientY: y + $('bild').getBoundingClientRect().top }); return aufHoehe(0) }
+const bildPunkt = (x, y, z) => { punkt.set(x, y, z).project(kamera); return [(punkt.x + 1) * $('buehne').clientWidth / 2, (1 - punkt.y) * $('buehne').clientHeight / 2] }
+function schiebe(x, z, bx, by) { const p = bodenBei(bx, by); if (p) { blick.x += x - p.x; blick.z += z - p.z; kameraSetzen() } } // legt den Bodenpunkt x, z unter die Bildstelle bx, by
+// Schiebt die Ansicht nur, wenn die Stelle sonst verdeckt wäre. Zoom und Drehung bleiben, wie sie sind.
+function insBild(x, z) { const { b, h } = frei(), [px, py] = bildPunkt(x, 0, z), nx = klemm(px, 50, b - 50), ny = klemm(py, Math.min(150, h * 0.4), h * 0.72); if (nx !== px || ny !== py) schiebe(x, z, nx, ny) }
 function kameraAuf([x0, z0, x1, z1], oben) {
-  const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2
-  steuer.target.set(mx, 0, mz)
-  const passt = () => [x0, x1].every(x => [z0, z1].every(z => [0, oben ? 0 : 2.4].every(y => { punkt.set(x, y, z).project(kamera); return Math.abs(punkt.x) < 0.9 && punkt.y < 0.78 && punkt.y > -0.76 })))
-  for (let weit = 3; weit < 60; weit *= 1.04) { // so nah heran, dass gerade alles im Bild ist
-    kamera.position.set(mx, oben ? weit : weit * 0.8, mz + (oben ? 0.001 : weit * 0.6)); kamera.lookAt(steuer.target); kamera.updateMatrixWorld()
-    if (passt()) break
+  const { b, h } = frei(), punkte = [x0, x1].flatMap(x => [z0, z1].flatMap(z => [0, oben ? 0 : 2.4].map(y => [x, y, z])))
+  Object.assign(blick, { x: (x0 + x1) / 2, z: (z0 + z1) / 2, dreh: 0, neig: oben ? 0 : 0.64 })
+  for (blick.weit = 3; blick.weit < 60; blick.weit *= 1.04) { // so nah heran, dass gerade alles in den freien Teil passt
+    blick.x = (x0 + x1) / 2; blick.z = (z0 + z1) / 2; kameraSetzen(); schiebe((x0 + x1) / 2, (z0 + z1) / 2, b / 2, h * (oben ? 0.5 : 0.56))
+    if (punkte.every(p => { const [x, y] = bildPunkt(...p); return x > b * 0.05 && x < b * 0.95 && y > Math.min(80, h * 0.2) && y < h - Math.min(80, h * 0.12) })) break
   }
-  steuer.update(); knoepfe(); neuMalen()
+  knoepfe()
 }
 const kameraAufAlles = oben => kameraAuf(grenzen(), oben)
-const kameraAufRaum = (raum, oben) => kameraAuf([Math.min(...raum.ecken.map(e => e[0])), Math.min(...raum.ecken.map(e => e[1])), Math.max(...raum.ecken.map(e => e[0])), Math.max(...raum.ecken.map(e => e[1]))], oben)
+const kameraAufRaum = (raum, oben, luft = 0) => kameraAuf([Math.min(...raum.ecken.map(e => e[0])) - luft, Math.min(...raum.ecken.map(e => e[1])) - luft, Math.max(...raum.ecken.map(e => e[0])) + luft, Math.max(...raum.ecken.map(e => e[1])) + luft], oben)
 
 // ---------- Tippen und Ziehen ----------
 const strahl = new THREE.Raycaster(), ebene = new THREE.Plane()
 function zielen(e) { const r = $('bild').getBoundingClientRect(); strahl.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), kamera) }
 const aufHoehe = y => { ebene.set(new THREE.Vector3(0, 1, 0), -y); return strahl.ray.intersectPlane(ebene, new THREE.Vector3()) }
-let zug = null
-const finger = new Set()
-
-// Capture-Phase: entscheidet vor der Kamerasteuerung, ob ein Möbel bewegt wird
-$('buehne').addEventListener('pointerdown', e => {
-  if (e.target !== $('bild')) return
-  finger.add(e.pointerId)
-  if (finger.size > 1) { if (zug?.bewegt) { plan = JSON.parse(stand); baue() } zug = null; steuer.enabled = true; return }
-  zielen(e)
-  if (wandModus) { const b = strahl.intersectObjects(boeden)[0]; if (b?.object.userData.raum === wandModus.raum) { const p = aufHoehe(0); zug = { art: 'raum', x: e.clientX, y: e.clientY, p }; steuer.enabled = false } return }
-  const sichtbar = [...koerper.values(), ...waende.filter(w => w.hoch.visible).map(w => w.hoch), ...boeden], t = strahl.intersectObjects(sichtbar, true)[0], mid = t?.object.userData.moebel
-  zug = { art: mid ? 'moebel' : 'nichts', mid, raum: t?.object.userData.raum, x: e.clientX, y: e.clientY }
-  if (!mid) return
-  steuer.enabled = false
+// Alle Finger laufen über diese eine Stelle: ein Finger zieht ein Teil oder dreht die Ansicht, zwei Finger bewegen immer nur die Kamera.
+let zug = null, geste = null
+const finger = new Map(), buehne = $('buehne')
+function beginne(e, griff) {
+  const z = { art: 'blick', x: e.clientX, y: e.clientY, schieben: e.button === 2 || e.shiftKey }
+  if (wandModus) {
+    const raum = raumVon(wandModus.raum), p = aufHoehe(0)
+    Object.assign(z, { p, raum, start: kopie(raum), schieben: true })
+    if (griff) return Object.assign(z, { art: griff.dataset.art, i: +griff.dataset.i, luecke: griff.dataset.luecke })
+    const b = strahl.intersectObjects(boeden)[0]?.object.userData.raum
+    if (b === raum.id) return Object.assign(z, { art: 'raum', lage: raumLage(raum) })
+    z.nachbar = b
+    return z
+  }
+  const t = strahl.intersectObjects([...koerper.values(), ...waende.filter(w => w.hoch.visible).map(w => w.hoch), ...boeden], true)[0], mid = t?.object.userData.moebel
+  z.raumId = t?.object.userData.raum
+  if (!mid) return z
   const s = steht()[mid], m = finde(mid)
-  zug.hoehe = t.point.y; zug.dx = s.x - t.point.x; zug.dz = s.z - t.point.z; zug.dy = s.y - t.point.y
+  Object.assign(z, { art: 'moebel', mid, hoehe: t.point.y, dx: s.x - t.point.x, dz: s.z - t.point.z, dy: s.y - t.point.y, mit: ladung(m, s) })
   const w = m.platz === 'wand' && naechsteWand(s.x, s.z, waende.map(v => v.k))
-  if (w) { zug.wand = w.k; zug.dt = w.t - ((t.point.x - w.k.x) * w.k.dx + (t.point.z - w.k.z) * w.k.dz) }
-  zug.mit = m.platz === 'boden' ? plan.moebel.filter(n => n.platz === 'oben' && steht()[n.id] && drin(umriss(m, s), steht()[n.id].x, steht()[n.id].z)).map(n => { const o = steht()[n.id], a = achsen(s.r), x = o.x - s.x, z = o.z - s.z; return { n, u: x * a.xx + z * a.xz, v: x * a.zx + z * a.zz, r: o.r - s.r } }) : []
-}, true)
-addEventListener('pointermove', e => {
-  if (!zug || zug.art === 'nichts') return
-  if (!zug.bewegt && Math.hypot(e.clientX - zug.x, e.clientY - zug.y) < 7) return
-  if (!zug.bewegt) { zug.bewegt = true; if (zug.mid && wahl?.id !== zug.mid) { wahl = { art: 'moebel', id: zug.mid }; if (tafel) zeigeTafel('moebelstueck') } }
+  if (w) { z.wand = w.k; z.dt = w.t - ((t.point.x - w.k.x) * w.k.dx + (t.point.z - w.k.z) * w.k.dz) }
+  return z
+}
+function ziehe(e) {
   zielen(e)
-  if (zug.art === 'raum') { const p = aufHoehe(0); if (p) { verschiebeRaum(raumVon(wandModus.raum), p.x - zug.p.x, p.z - zug.p.z); zug.p = p; baue() } return }
+  if (zug.art === 'blick') {
+    const dx = e.clientX - zug.lx, dy = e.clientY - zug.ly; zug.lx = e.clientX; zug.ly = e.clientY
+    if (!zug.schieben) { blick.dreh -= dx * 0.006; blick.neig -= dy * 0.006; return kameraSetzen() }
+    const r = $('bild').getBoundingClientRect(), p = bodenBei(e.clientX - r.left - dx, e.clientY - r.top - dy); if (p) schiebe(p.x, p.z, e.clientX - r.left, e.clientY - r.top)
+    return
+  }
+  if (wandModus) return zieheWand()
   const m = finde(zug.mid), s = steht()[zug.mid]
   if (m.platz === 'wand') zieheAnWand(m, s); else {
     const p = aufHoehe(zug.hoehe); if (!p) return
@@ -402,10 +440,56 @@ addEventListener('pointermove', e => {
     tragen(s, zug.mit)
   }
   setzeKoerper(m); zeigeWahl()
+}
+const paar = () => { const [a, b] = [...finger.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, weit: Math.max(20, Math.hypot(b.x - a.x, b.y - a.y)), winkel: Math.atan2(b.y - a.y, b.x - a.x) } }
+function zieheGeste() {
+  const n = paar(), r = $('bild').getBoundingClientRect(), p = bodenBei(geste.x - r.left, geste.y - r.top)
+  const d = Math.atan2(Math.sin(n.winkel - geste.winkel), Math.cos(n.winkel - geste.winkel)); geste.gedreht += d
+  if (Math.abs(geste.gedreht) > 0.12) geste.dreht = true // erst ab einer deutlichen Drehung, sonst kippt das Bild beim Zoomen
+  blick.weit *= geste.weit / n.weit; if (geste.dreht && !wandModus) blick.dreh += d
+  kameraSetzen(); if (p) schiebe(p.x, p.z, n.x - r.left, n.y - r.top)
+  Object.assign(geste, n)
+}
+buehne.addEventListener('pointerdown', e => {
+  const griff = e.target.closest('.griff')
+  if (e.target !== $('bild') && !griff) return
+  document.activeElement?.blur()
+  buehne.setPointerCapture(e.pointerId); finger.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (finger.size === 1) { zielen(e); zug = beginne(e, griff); return }
+  if (zug?.bewegt && zug.art !== 'blick') { plan = JSON.parse(stand); baue() } // angefangenes Ziehen zurücknehmen
+  zug = null; geste = finger.size === 2 ? { ...paar(), gedreht: 0 } : null
 })
+buehne.addEventListener('pointermove', e => {
+  if (!finger.has(e.pointerId)) return
+  finger.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (geste) return zieheGeste()
+  if (!zug) return
+  if (!zug.bewegt) {
+    if (Math.hypot(e.clientX - zug.x, e.clientY - zug.y) < 7) return
+    zug.bewegt = true; zug.lx = e.clientX; zug.ly = e.clientY
+    if (zug.mid && wahl?.id !== zug.mid) { wahl = { art: 'moebel', id: zug.mid }; if (tafel) zeigeTafel('moebelstueck') }
+  }
+  ziehe(e)
+})
+function loslassen(e) {
+  if (!finger.delete(e.pointerId)) return
+  const z = zug; zug = null; geste = null // nach zwei Fingern bewirkt der übrige Finger nichts mehr
+  if (!z) return knoepfe()
+  if (e.type === 'pointercancel') { if (z.bewegt && z.art !== 'blick') { plan = JSON.parse(stand); baue() } return }
+  if (z.bewegt) { if (z.art === 'blick') return knoepfe(); geaendert(!z.mid); if (tafel && (z.mid || wandModus)) zeigeTafel(tafel); return }
+  if (wandModus) return tippeWand(z)
+  if (z.mid) { wahl = { art: 'moebel', id: z.mid }; zeigeTafel('moebelstueck'); const s = steht()[z.mid]; insBild(s.x, s.z) } else if (z.raumId) { wahl = { art: 'raum', id: z.raumId }; zeigeTafel('raum') } else { wahl = null; zeigeTafel(null) }
+  zeigeWahl()
+}
+buehne.addEventListener('pointerup', loslassen); buehne.addEventListener('pointercancel', loslassen)
+buehne.addEventListener('contextmenu', e => e.preventDefault())
+buehne.addEventListener('wheel', e => { if (e.target !== $('bild')) return; e.preventDefault(); const r = $('bild').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, p = bodenBei(x, y); blick.weit *= Math.exp(klemm(e.deltaY, -80, 80) * 0.0025); kameraSetzen(); if (p) schiebe(p.x, p.z, x, y) }, { passive: false })
+
+// Was auf einem Möbel steht und beim Bewegen mitkommt
+const ladung = (m, s) => m.platz !== 'boden' ? [] : plan.moebel.filter(n => n.platz === 'oben' && steht()[n.id] && drin(umriss(m, s), steht()[n.id].x, steht()[n.id].z)).map(n => { const o = steht()[n.id], a = achsen(s.r), x = o.x - s.x, z = o.z - s.z; return { n, u: x * a.xx + z * a.xz, v: x * a.zx + z * a.zz, r: o.r - s.r } })
 function tragen(s, mit) { const a = achsen(s.r); for (const { n, u, v, r } of mit) { Object.assign(steht()[n.id], { x: s.x + u * a.xx + v * a.zx, z: s.z + u * a.xz + v * a.zz, r: s.r + r }); setzeKoerper(n) } }
 function zieheAnWand(m, s) {
-  if (steuer.getPolarAngle() < 0.35) { const p = aufHoehe(zug.hoehe); if (!p) return; const n = naechsteWand(p.x, p.z, waende.map(w => w.k)); return anWand(m, s, n.k, n.t, s.y) }
+  if (blick.neig < 0.35) { const p = aufHoehe(zug.hoehe); if (!p) return; const n = naechsteWand(p.x, p.z, waende.map(w => w.k)); return anWand(m, s, n.k, n.t, s.y) }
   const treffer = k => {
     ebene.setFromNormalAndCoplanarPoint(new THREE.Vector3(k.nx, 0, k.nz), new THREE.Vector3(k.x, 0, k.z)); const p = strahl.ray.intersectPlane(ebene, new THREE.Vector3()); if (!p) return null
     const t = (p.x - k.x) * k.dx + (p.z - k.z) * k.dz; return t >= -0.1 && t <= k.l + 0.1 && p.y >= -0.2 && p.y <= k.raum.h + 0.3 ? { k, t, y: p.y, weit: p.distanceTo(kamera.position) } : null
@@ -415,65 +499,139 @@ function zieheAnWand(m, s) {
   if (n.k !== zug.wand) { zug.wand = n.k; zug.dt = 0 }
   anWand(m, s, n.k, n.t + zug.dt, n.y + zug.dy)
 }
-function loslassen(e) {
-  finger.delete(e.pointerId)
-  const z = zug; zug = null; steuer.enabled = true
-  if (!z || e.type === 'pointercancel') { if (z?.bewegt) { plan = JSON.parse(stand); baue() } return }
-  if (z.bewegt) { geaendert(z.art === 'raum'); if (z.mid && tafel === 'moebelstueck') zeigeTafel(tafel); return }
-  if (z.art === 'raum' || Math.hypot(e.clientX - z.x, e.clientY - z.y) > 7) return
-  if (z.mid) { wahl = { art: 'moebel', id: z.mid }; zeigeTafel('moebelstueck') } else if (z.raum) { wahl = { art: 'raum', id: z.raum }; zeigeTafel('raum') } else { wahl = null; zeigeTafel(null) }
-  zeigeWahl()
-}
-addEventListener('pointerup', loslassen); addEventListener('pointercancel', loslassen)
-
-function dreheMoebel(m, r) {
-  const s = steht()[m.id], a = achsen(s.r)
-  const mit = m.platz === 'boden' ? plan.moebel.filter(n => n.platz === 'oben' && steht()[n.id] && drin(umriss(m, s), steht()[n.id].x, steht()[n.id].z)).map(n => { const o = steht()[n.id], x = o.x - s.x, z = o.z - s.z; return { n, u: x * a.xx + z * a.xz, v: x * a.zx + z * a.zz, r: o.r - s.r } }) : []
-  s.r = r; tragen(s, mit); setzeKoerper(m); zeigeWahl()
-}
+function dreheMoebel(m, r) { const s = steht()[m.id], mit = ladung(m, s); s.r = r; tragen(s, mit); setzeKoerper(m); zeigeWahl() }
 
 // ---------- Räume und Wände bearbeiten ----------
-// Bewegt einen Raum samt Möbeln, und zwar in allen Varianten
-function formeRaum(raum, f, dreh = 0) {
-  for (const v of plan.varianten) for (const s of Object.values(v.steht)) if (drin(raum.ecken, s.x, s.z)) { [s.x, s.z] = f(s.x, s.z); s.r += dreh }
-  raum.ecken = raum.ecken.map(e => f(...e))
-}
-const verschiebeRaum = (raum, dx, dz) => formeRaum(raum, (x, z) => [x + dx, z + dz])
+// Merkt sich einen Raum samt Möbeln in allen Varianten. formeRaum rechnet immer von diesem Stand aus,
+// damit ein Raum beim Schieben keine Möbel aus anderen Räumen mitnimmt.
+const raumLage = raum => ({ ecken: structuredClone(raum.ecken), dinge: plan.varianten.flatMap(v => Object.values(v.steht)).filter(s => drin(raum.ecken, s.x, s.z)).map(s => ({ s, x: s.x, z: s.z, r: s.r })) })
+function formeRaum(raum, f, dreh = 0, lage = raumLage(raum)) { raum.ecken = lage.ecken.map(e => f(...e)); for (const { s, x, z, r } of lage.dinge) { [s.x, s.z] = f(x, z); s.r = r + dreh } }
 const dreheRaum = (raum, w) => { const [mx, mz] = mitte(raum), c = Math.cos(w), s = Math.sin(w); formeRaum(raum, (x, z) => [mx + (x - mx) * c + (z - mz) * s, mz - (x - mx) * s + (z - mz) * c], w) }
+
+// Andocken: die Wände der Nachbarräume, um die Dicke der Innenwand nach außen versetzt
+const andockwaende = raum => plan.raeume.filter(r => r !== raum).flatMap(kanten).map(k => ({ ...k, x: k.x - k.nx * INNENWAND, z: k.z - k.nz * INNENWAND }))
+function dockeEcke(raum, p) {
+  let best = null; const ks = andockwaende(raum)
+  for (const k of ks) for (const t of [0, k.l]) { const e = [k.x + k.dx * t, k.z + k.dz * t], d = Math.hypot(p[0] - e[0], p[1] - e[1]); if (d < 0.25 && !(best?.d <= d)) best = { d, e } }
+  if (!best) for (const k of ks) { const t = (p[0] - k.x) * k.dx + (p[1] - k.z) * k.dz, d = Math.abs((p[0] - k.x) * k.nx + (p[1] - k.z) * k.nz); if (t > 0 && t < k.l && d < 0.18 && !(best?.d <= d)) best = { d, e: [k.x + k.dx * t, k.z + k.dz * t] } }
+  return best?.e
+}
+// Wie weit muss ein Raum mit diesen Wänden rutschen, damit er bündig an den Nachbarn passt?
+function dockeRaum(raum, eigene) {
+  const paare = []
+  for (const e of eigene) for (const k of andockwaende(raum)) {
+    if (e.dx * k.dx + e.dz * k.dz > -0.999) continue
+    const ab = (e.x + e.dx * e.l / 2 - k.x) * k.nx + (e.z + e.dz * e.l / 2 - k.z) * k.nz, t = (e.x - k.x) * k.dx + (e.z - k.z) * k.dz
+    if (Math.abs(ab) < 0.3 && t > -0.25 && t - e.l < k.l + 0.25) paare.push({ k, ab, enden: [-t, k.l - t, e.l - t, k.l + e.l - t] })
+  }
+  const a = paare.sort((p, q) => Math.abs(p.ab) - Math.abs(q.ab))[0]; if (!a) return [0, 0]
+  let x = -a.ab * a.k.nx, z = -a.ab * a.k.nz
+  const quer = paare.find(p => Math.abs(p.k.nx * a.k.nx + p.k.nz * a.k.nz) < 0.3)
+  if (quer) { const w = quer.ab + x * quer.k.nx + z * quer.k.nz, n = a.k.dx * quer.k.nx + a.k.dz * quer.k.nz; x -= w / n * a.k.dx; z -= w / n * a.k.dz } else {
+    const l = a.enden.sort((p, q) => Math.abs(p) - Math.abs(q))[0]; if (Math.abs(l) < 0.25) { x += l * a.k.dx; z += l * a.k.dz }
+  }
+  return [x, z]
+}
+
 function neuerRaum() {
-  const [, z0, x1] = grenzen(), x = plan.raeume.length ? x1 + 0.3 : 0, z = plan.raeume.length ? z0 : 0
-  const raum = { id: id(), name: 'Raum ' + (plan.raeume.length + 1), h: 2.5, boden: BODEN[plan.raeume.length % BODEN.length], ecken: [[x, z], [x + 4, z], [x + 4, z + 3], [x, z + 3]], luecken: [] }
+  const nachbar = raumVon(wahl?.art === 'raum' ? wahl.id : null) ?? plan.raeume.at(-1), [, z0, x1] = nachbar ? [0, Math.min(...nachbar.ecken.map(e => e[1])), Math.max(...plan.raeume.flatMap(r => r.ecken.map(e => e[0])))] : [0, 0, -INNENWAND], x = x1 + INNENWAND
+  const raum = { id: id(), name: 'Raum ' + (plan.raeume.length + 1), h: nachbar?.h ?? 2.5, boden: BODEN[plan.raeume.length % BODEN.length], ecken: [[x, z0], [x + 4, z0], [x + 4, z0 + 3], [x, z0 + 3]], luecken: [] }
   plan.raeume.push(raum); geaendert(); wandModusAn(raum)
 }
-function wandModusAn(raum) { wahl = { art: 'raum', id: raum.id }; wandModus = { raum: raum.id, wand: null }; steuer.enableRotate = false; steuer.touches.ONE = THREE.TOUCH.PAN; zeigeTafel(null); kameraAufRaum(raum, true); baue(); melde('Ecken ziehen, Maß antippen, Boden ziehen verschiebt den Raum') }
-function wandModusAus() { if (!wandModus) return; wandModus = null; steuer.enableRotate = true; steuer.touches.ONE = THREE.TOUCH.ROTATE; if (tafel === 'wand') zeigeTafel(null); knoepfe(); baue() }
-function zeigeWandModus(marke, schild) {
-  const raum = raumVon(wandModus.raum)
-  for (const k of kanten(raum)) {
-    const b = schild('mass' + (wandModus.wand === k.i ? ' an' : ''), cm(k.l) + ' cm', k.x + k.dx * k.l / 2, 0, k.z + k.dz * k.l / 2, 'button')
-    b.onclick = () => { wandModus.wand = k.i; zeigeTafel('wand'); zeigeWahl() }
-    const e = document.createElement('div'); e.className = 'ecke'; marke(e, k.x, 0, k.z)
-    e.onpointerdown = ev => {
-      ev.preventDefault(); ev.stopPropagation(); const i = k.i, lage = laengenMerken(raum)
-      const zieh = v => { zielen(v); const p = aufHoehe(0); if (!p) return; raum.ecken[i] = [p.x, p.z]; rechtwinklig(raum, i); luckenAnpassen(raum, lage); baue() }
-      const los = () => { removeEventListener('pointermove', zieh); removeEventListener('pointerup', los); removeEventListener('pointercancel', los); if (flaeche(raum.ecken) < 0.3) { plan = JSON.parse(stand); baue(); return melde('Die Wände dürfen sich nicht überkreuzen.') } geaendert(); if (tafel === 'wand') zeigeTafel('wand') }
-      addEventListener('pointermove', zieh); addEventListener('pointerup', los); addEventListener('pointercancel', los)
-    }
+function wandModusAn(raum) { wahl = { art: 'raum', id: raum.id }; wandModus = { raum: raum.id }; zeigeTafel(null); knoepfe(); kameraAufRaum(raum, true, 0.9); baue(); melde('Ecken ziehen. Plus ziehen macht eine neue Ecke. Maß ziehen verschiebt die Wand.') }
+function wandModusAus() { if (!wandModus) return; wandModus = null; $('meldung').hidden = true; if (tafel === 'wand' || tafel === 'ecke' || tafel === 'luecke') zeigeTafel(null); knoepfe(); baue() }
+
+const kopie = raum => structuredClone({ ecken: raum.ecken, luecken: raum.luecken })
+const kreuztSich = e => { const n = e.length, seite = (a, b, c) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])); for (let i = 0; i < n; i++) for (let j = i + 2; j < n; j++) { if (i === 0 && j === n - 1) continue; const a = e[i], b = e[i + 1], c = e[j], d = e[(j + 1) % n]; if (seite(a, b, c) !== seite(a, b, d) && seite(c, d, a) !== seite(c, d, b)) return true } return false }
+// Ändert die Ecken und lässt Türen und Fenster dabei an ihrer Stelle. Ein unmöglicher Grundriss wird nicht übernommen.
+function umbauen(raum, f, start = kopie(raum)) {
+  const vorher = kopie(raum), alt = kanten(start), orte = start.luecken.map(o => { const k = alt[o.wand]; return [k.x + k.dx * o.bei, k.z + k.dz * o.bei] })
+  Object.assign(raum, structuredClone(start)); f(raum.ecken)
+  if (raum.ecken.length < 3 || flaeche(raum.ecken) < 0.3 || kreuztSich(raum.ecken)) { Object.assign(raum, vorher); return false }
+  const neu = kanten(raum)
+  raum.luecken.forEach((o, i) => { const k = neu.length === alt.length ? neu[o.wand] : naechsteWand(...orte[i], neu).k; o.wand = k.i; o.w = Math.min(o.w, k.l); o.bei = klemm((orte[i][0] - k.x) * k.dx + (orte[i][1] - k.z) * k.dz, o.w / 2, k.l - o.w / 2) })
+  return true
+}
+const geht = ok => ok || melde('So geht der Raum nicht mehr auf.')
+// Innenwinkel an Ecke i in Grad
+function winkelAn(raum, i) { const ks = kanten(raum), v = ks[(i + ks.length - 1) % ks.length], k = ks[i]; return 180 - Math.atan2(v.dx * k.dz - v.dz * k.dx, v.dx * k.dx + v.dz * k.dz) * 180 / Math.PI }
+function setzeWinkel(raum, i, grad) { // dreht die Wand nach der Ecke, ihre Länge bleibt
+  const ks = kanten(raum), n = ks.length, v = ks[(i + n - 1) % n], k = ks[i], w = (180 - grad) * Math.PI / 180, c = Math.cos(w), s = Math.sin(w)
+  return umbauen(raum, e => { e[(i + 1) % n] = [k.x + (v.dx * c - v.dz * s) * k.l, k.z + (v.dx * s + v.dz * c) * k.l] })
+}
+function wandLaenge(raum, i, l) { // verschiebt die nächste Wand parallel, die Winkel bleiben erhalten
+  const k = kanten(raum)[i], d = l - k.l
+  return umbauen(raum, e => { const n = e.length; for (const j of n > 3 ? [(i + 1) % n, (i + 2) % n] : [(i + 1) % n]) e[j] = [e[j][0] + k.dx * d, e[j][1] + k.dz * d] })
+}
+// Rastet eine Ecke so ein, dass ihre Wände gerade oder im 45-Grad-Winkel zum Raster laufen
+function begradige(ecken, i) {
+  const n = ecken.length, e = ecken[i], nachbarn = [ecken[(i + 1) % n], ecken[(i + n - 1) % n]]; let gerade = false
+  for (const q of nachbarn) for (const a of [0, 1]) if (Math.abs(e[a] - q[a]) < 0.07) { e[a] = q[a]; gerade = true }
+  if (!gerade) for (const q of nachbarn) { const x = e[0] - q[0], z = e[1] - q[1], d = Math.abs(x) - Math.abs(z); if (Math.abs(d) < 0.07) { e[0] -= Math.sign(x) * d / 2; e[1] += Math.sign(z) * d / 2; return } }
+}
+function zieheWand() {
+  const { raum, start, i } = zug, p = aufHoehe(0); if (!p) return
+  const dx = p.x - zug.p.x, dz = p.z - zug.p.z
+  if (zug.art === 'raum') { const [ax, az] = dockeRaum(raum, kanten({ ecken: zug.lage.ecken.map(([x, z]) => [x + dx, z + dz]) })); formeRaum(raum, (x, z) => [x + dx + ax, z + dz + az], 0, zug.lage) }
+  if (zug.art === 'ecke' || zug.art === 'plus') umbauen(raum, e => {
+    const j = zug.art === 'plus' ? i + 1 : i
+    if (zug.art === 'plus') e.splice(j, 0, [zug.p.x, zug.p.z]) // neue Ecke dort, wo das Plus war
+    e[j] = [e[j][0] + dx, e[j][1] + dz]; const d = dockeEcke(raum, e[j]); if (d) e[j] = d; else begradige(e, j)
+  }, start)
+  if (zug.art === 'wand') umbauen(raum, e => { // Wand parallel verschieben, die Nachbarwände werden länger oder kürzer
+    const ks = kanten({ ecken: start.ecken }), n = ks.length, k = ks[i], v = ks[(i + n - 1) % n], q = ks[(i + 1) % n]; let s = dx * k.nx + dz * k.nz
+    const [ax, az] = dockeRaum(raum, [{ ...k, x: k.x + k.nx * s, z: k.z + k.nz * s }]); s += ax * k.nx + az * k.nz
+    const a = v.dx * k.nx + v.dz * k.nz, b = q.dx * k.nx + q.dz * k.nz, um = (j, w, t) => { e[j] = Math.abs(t) > 0.2 ? [e[j][0] + w.dx * s / t, e[j][1] + w.dz * s / t] : [e[j][0] + k.nx * s, e[j][1] + k.nz * s] }
+    um(i, v, a); um((i + 1) % n, q, b)
+  }, start)
+  if (zug.art === 'luecke') { const o = uebernimm(raum, zug.luecke), n = naechsteWand(p.x, p.z, kanten(raum)); if (n.k.l < 0.3) return; o.wand = n.k.i; o.w = Math.min(o.w, n.k.l); o.bei = klemm(Math.abs(n.t - n.k.l / 2) < 0.06 ? n.k.l / 2 : n.t, o.w / 2, n.k.l - o.w / 2); wandModus.luecke = o.id; delete wandModus.wand; delete wandModus.ecke }
+  baue()
+}
+function tippeWand(z) {
+  const m = wandModus; if (z.nachbar) return wandModusWechsel(raumVon(z.nachbar))
+  delete m.wand; delete m.ecke; delete m.luecke
+  if (z.art === 'wand') { m.wand = z.i; zeigeTafel('wand') } else if (z.art === 'ecke') { m.ecke = z.i; zeigeTafel('ecke') } else if (z.art === 'luecke') { m.luecke = z.luecke; zeigeTafel('luecke') } else if (z.art === 'plus') { eckeRein(z.raum, z.i); return geaendert() } else zeigeTafel(null)
+  zeigeWahl()
+}
+function wandModusWechsel(raum) { wahl = { art: 'raum', id: raum.id }; wandModus = { raum: raum.id }; zeigeTafel(null); zeigeWahl() }
+const eckeRein = (raum, i) => { const k = kanten(raum)[i]; umbauen(raum, e => e.splice(i + 1, 0, [k.x + k.dx * k.l / 2, k.z + k.dz * k.l / 2])) }
+function nischeRein(raum, i) { const k = kanten(raum)[i], t = Math.min(0.3, k.l * 0.12); umbauen(raum, e => e.splice(i + 1, 0, ...[[0.25, 0], [0.25, 1], [0.75, 1], [0.75, 0]].map(([a, raus], j) => { const w = k.l * a + (raus ? (j < 2 ? t : -t) : 0); return [k.x + k.dx * w - k.nx * t * raus, k.z + k.dz * w - k.nz * t * raus] }))) }
+// Holt eine Tür des Nachbarraums in diesen Raum, damit sie hier bearbeitet werden kann
+function uebernimm(raum, oid) {
+  const l = alleLuecken(raum).find(l => l.o.id === oid); if (!l) return raum.luecken.find(o => o.id === oid)
+  if (l.von !== raum) { l.von.luecken = l.von.luecken.filter(o => o !== l.o); raum.luecken.push(l.o); l.o.wand = l.wand; l.o.bei = l.bei }
+  return l.o
+}
+function luckeDazu(art) {
+  const raum = raumVon(wandModus.raum), alle = alleLuecken(raum), [, w, h, y] = OEFFNUNG[art]
+  const platz = k => { let best = null; const belegt = alle.filter(l => l.wand === k.i).sort((a, b) => a.bei - b.bei); let x = 0; for (const [a, b] of [...belegt.map(l => [l.bei - l.o.w / 2, l.bei + l.o.w / 2]), [k.l, k.l]]) { if (!best || a - x > best.l) best = { k, l: a - x, bei: (a + x) / 2 }; x = b } return best }
+  const ks = kanten(raum), p = wandModus.wand != null ? platz(ks[wandModus.wand]) : ks.map(platz).sort((a, b) => b.l - a.l)[0]
+  if (p.l < 0.4) return melde('An dieser Wand ist kein Platz mehr.')
+  const o = { id: id(), art, wand: p.k.i, bei: p.bei, w: Math.min(w, p.l), h: Math.min(h, raum.h - y), y }
+  raum.luecken.push(o); wandModus = { raum: raum.id, luecke: o.id }; geaendert(); if (tafel) zeigeTafel('luecke'); melde(OEFFNUNG[art][0] + ' an die richtige Stelle ziehen, antippen für die Maße.')
+}
+function zeigeWandModus(marke, schild, linie) {
+  const raum = raumVon(wandModus.raum), ks = kanten(raum), alle = alleLuecken(raum), an = (a, b) => a === b ? ' an' : ''
+  const griff = (klasse, text, x, z, daten, lage) => { const el = schild('griff ' + klasse, text, x, 0, z); Object.assign(el.dataset, daten); Object.assign(marken.at(-1), lage) }
+  linie(ks.flatMap(k => [k.x, 0.1, k.z, k.x + k.dx * k.l, 0.1, k.z + k.dz * k.l]), '#ffd21f')
+  for (const r of plan.raeume) if (r !== raum) { const [x, z] = mitte(r); schild('raumname', r.name, x, 0, z) }
+  for (const k of ks) {
+    const v = ks[(k.i + ks.length - 1) % ks.length], bx = k.nx + v.nx, bz = k.nz + v.nz, l = Math.hypot(bx, bz) || 1
+    griff('winkel', Math.round(winkelAn(raum, k.i)) + '°', k.x, k.z, { art: 'ecke', i: k.i }, { dx: bx / l * 40, dy: bz / l * 34, platz: Math.min(k.l, v.l) * 1.3 })
+    griff('mass' + an(wandModus.wand, k.i), cm(k.l) + ' cm', k.x + k.dx * k.l / 2, k.z + k.dz * k.l / 2, { art: 'wand', i: k.i }, { dx: -k.nx * 40, dy: -k.nz * 26 })
+    // Plus in die Mitte des größten freien Wandstücks
+    let x = 0, best = [0, 0]; for (const [a, b] of [...alle.filter(o => o.wand === k.i).sort((p, q) => p.bei - q.bei).map(o => [o.bei - o.o.w / 2, o.bei + o.o.w / 2]), [k.l, k.l]]) { if (a - x > best[0]) best = [a - x, (a + x) / 2]; x = b }
+    griff('plus', '+', k.x + k.dx * best[1], k.z + k.dz * best[1], { art: 'plus', i: k.i }, { platz: best[0] * 0.75 })
+  }
+  for (const k of ks) griff('ecke' + an(wandModus.ecke, k.i), '', k.x, k.z, { art: 'ecke', i: k.i }, {})
+  for (const { o, wand, bei } of alle) {
+    const k = ks[wand], ort = t => [k.x + k.dx * t, k.z + k.dz * t], aktiv = o.id === wandModus.luecke, a = ort(bei - o.w / 2), b = ort(bei + o.w / 2)
+    griff('luecke' + (aktiv ? ' an' : ''), OEFFNUNG[o.art][0], ...ort(bei), { art: 'luecke', luecke: o.id }, { dx: k.nx * 24, dy: k.nz * 20 })
+    linie([a[0], 0.12, a[1], b[0], 0.12, b[1]], '#d1402f')
+    if (aktiv) for (const [von, bis] of [[0, bei - o.w / 2], [bei + o.w / 2, k.l]]) if (bis - von > 0.02) { schild('mass', cm(bis - von) + ' cm', ...((q) => [q[0], 0, q[1]])(ort((von + bis) / 2))); Object.assign(marken.at(-1), { dx: k.nx * 40, dy: k.nz * 22 }) }
   }
   neuMalen()
 }
-// Rastet eine Ecke auf die Flucht der Nachbarecken ein, damit rechte Winkel leicht gelingen
-function rechtwinklig(raum, i) { const n = raum.ecken.length, e = raum.ecken[i]; for (const j of [(i + 1) % n, (i + n - 1) % n]) for (const a of [0, 1]) if (Math.abs(e[a] - raum.ecken[j][a]) < 0.07) e[a] = raum.ecken[j][a] }
-const laengenMerken = raum => ({ l: kanten(raum).map(k => k.l), bei: raum.luecken.map(o => o.bei) })
-function luckenAnpassen(raum, lage) { const ks = kanten(raum); raum.luecken.forEach((o, i) => { const l = ks[o.wand].l; o.bei = klemm(lage.bei[i] / lage.l[o.wand] * l, Math.min(o.w, l) / 2, l - Math.min(o.w, l) / 2) }) }
-function wandLaenge(raum, i, l) { // verschiebt die nächste Wand parallel, die Winkel bleiben erhalten
-  const k = kanten(raum)[i], n = raum.ecken.length, d = l - k.l, lage = laengenMerken(raum), alt = raum.ecken.map(e => [...e])
-  for (const j of n > 3 ? [(i + 1) % n, (i + 2) % n] : [(i + 1) % n]) raum.ecken[j] = [raum.ecken[j][0] + k.dx * d, raum.ecken[j][1] + k.dz * d]
-  if (flaeche(raum.ecken) < 0.3) { raum.ecken = alt; return melde('Mit dieser Länge geht der Raum nicht mehr auf.') }
-  luckenAnpassen(raum, lage)
-}
-function eckeRein(raum, i) { const k = kanten(raum)[i]; raum.ecken.splice(i + 1, 0, [k.x + k.dx * k.l / 2, k.z + k.dz * k.l / 2]); for (const o of raum.luecken) if (o.wand > i) o.wand++; else if (o.wand === i && o.bei > k.l / 2) { o.wand++; o.bei -= k.l / 2 } }
-function eckeRaus(raum, i) { const n = raum.ecken.length; if (n < 4) return melde('Ein Raum braucht mindestens drei Ecken.'); const weg = (i + 1) % n; raum.luecken = raum.luecken.filter(o => o.wand !== weg); raum.ecken.splice(weg, 1); for (const o of raum.luecken) if (o.wand > weg) o.wand--; wandModus.wand = Math.min(wandModus.wand, n - 2); luckenAnpassen(raum, { l: kanten(raum).map(k => k.l), bei: raum.luecken.map(o => o.bei) }) }
 
 // ---------- Scan (RoomPlan) in Räume und Möbel umwandeln ----------
 const SCANTYP = { storage: 'schrank', refrigerator: 'kuehlschrank', stove: 'herd', oven: 'herd', bed: 'bett', sink: 'spuele', washerDryer: 'waschmaschine', dishwasher: 'waschmaschine', toilet: 'toilette', bathtub: 'wanne', table: 'tisch', sofa: 'sofa', chair: 'stuhl', television: 'fernseherwand' }
@@ -541,6 +699,7 @@ function scanUmwandeln(roh) {
     }
     raeume.push(raum)
   }
+  doppelteWeg(raeume)
   return { raeume, teile, orte }
 }
 let gescannt = null
@@ -587,10 +746,13 @@ const TAFELN = {
   raeume: () => kopf('Räume') + plan.raeume.map(r => `<div class="zeile"><div><input id="n-${r.id}" data-raumname="${r.id}" aria-label="Name des Raums" value="${esc(r.name)}"><small>${flaeche(r.ecken).toFixed(1).replace('.', ',')} m²</small></div><button data-t="raum" data-w="${r.id}">Öffnen</button></div>`).join('') + `<div class="reihe"><button class="haupt" data-t="raumneu">Raum von Hand anlegen</button></div>` + (NATIV ? '' : '<p>Der Raumscan läuft nur in der App auf einem iPad oder iPhone mit Laserscanner.</p>'),
   raum() { const r = raumVon(wahl.id); return kopf(r.name) + `<label>Name<input id="f-name" data-f="name" value="${esc(r.name)}"></label><div class="drei">${zahl('h', 'Raumhöhe cm', cm(r.h), 'min="100"')}</div><p>${flaeche(r.ecken).toFixed(1).replace('.', ',')} m² Fläche</p><div class="reihe"><button class="haupt" data-t="waende">Wände, Türen, Fenster</button><button data-t="naeher">Heranholen</button></div><div class="reihe"><button data-t="raumdreh" data-w="90">Raum 90° drehen</button><button class="weg" data-t="raumweg">Raum löschen</button></div><h3>Boden</h3>${farbwahl(BODEN, r.boden)}` },
   wand() {
-    const r = raumVon(wandModus.raum), i = wandModus.wand, k = kanten(r)[i], n = kanten(r)[(i + 1) % r.ecken.length], winkel = Math.round(180 - Math.atan2(k.dx * n.dz - k.dz * n.dx, k.dx * n.dx + k.dz * n.dz) * 180 / Math.PI)
-    return kopf('Wand') + `<div class="drei">${zahl('laenge', 'Länge cm', cm(k.l), 'min="5"')}</div><p>Winkel zur nächsten Wand: ${winkel}°</p><div class="reihe">${Object.entries(OEFFNUNG).map(([a, o]) => `<button data-t="oeffnung" data-w="${a}">${o[0]} dazu</button>`).join('')}</div>` +
-      r.luecken.filter(o => o.wand === i).map(o => `<div class="oeffnung"><b>${OEFFNUNG[o.art][0]}</b><div class="drei">${zahl('o-' + o.id + '-bei', 'Mitte ab Wandanfang cm', cm(o.bei))}${zahl('o-' + o.id + '-w', 'Breite cm', cm(o.w))}${zahl('o-' + o.id + '-h', 'Höhe cm', cm(o.h))}${o.art === 'fenster' ? zahl('o-' + o.id + '-y', 'Brüstung cm', cm(o.y)) : ''}</div><button class="weg" data-t="oeffnungweg" data-w="${o.id}">Entfernen</button></div>`).join('') +
-      '<div class="reihe"><button data-t="eckerein">Ecke einfügen</button><button data-t="eckeraus">Ecke am Ende entfernen</button></div>'
+    const r = raumVon(wandModus.raum), i = wandModus.wand, k = kanten(r)[i]
+    return kopf('Wand') + `<div class="drei">${zahl('laenge', 'Länge cm', cm(k.l), 'min="5"')}${zahl('winkel-' + i, 'Winkel Anfang °', Math.round(winkelAn(r, i)))}${zahl('winkel-' + (i + 1) % r.ecken.length, 'Winkel Ende °', Math.round(winkelAn(r, (i + 1) % r.ecken.length)))}</div><p>Die Winkel sind innen im Raum gemessen.</p><div class="reihe"><button data-t="eckerein">Ecke einfügen</button><button data-t="nische">Nische einfügen</button></div>`
+  },
+  ecke() { const r = raumVon(wandModus.raum), i = wandModus.ecke; return kopf('Ecke') + `<div class="drei">${zahl('winkel-' + i, 'Winkel °', Math.round(winkelAn(r, i)))}</div><p>Innen im Raum gemessen. Beim Ändern dreht sich die folgende Wand.</p><div class="reihe"><button class="weg" data-t="eckeraus">Ecke entfernen</button></div>` },
+  luecke() {
+    const r = raumVon(wandModus.raum), l = alleLuecken(r).find(l => l.o.id === wandModus.luecke), o = l.o
+    return kopf(OEFFNUNG[o.art][0]) + `<div class="drei">${zahl('o-w', 'Breite cm', cm(o.w))}${zahl('o-h', 'Höhe cm', cm(o.h))}${zahl('o-rand', 'Abstand Ecke cm', cm(l.bei - o.w / 2))}${o.art === 'fenster' ? zahl('o-y', 'Brüstung cm', cm(o.y)) : ''}</div><p>Zum Verschieben an der Wand entlangziehen. Eine Lücke in der Wand zum Nachbarraum gilt automatisch für beide Räume.</p><div class="reihe"><button class="weg" data-t="lueckeweg">Entfernen</button></div>`
   },
   varianten: () => kopf('Varianten') + '<p>Probier Ideen aus, ohne den jetzigen Stand zu verlieren. Räume und Möbel sind in allen Varianten gleich, nur die Plätze ändern sich.</p>' + plan.varianten.map((v, i) => `<div class="zeile"><div><input id="v-${v.id}" data-variante="${i}" aria-label="Name der Variante" value="${esc(v.name)}"></div>${i === plan.akt ? '<b>Aktiv</b>' : `<button data-t="variante" data-w="${i}">Öffnen</button>`}${i ? `<button class="weg" data-t="varianteweg" data-w="${i}">Löschen</button>` : ''}</div>`).join('') + '<div class="reihe"><button class="haupt" data-t="varianteneu">Aktive Variante kopieren</button></div>',
   liste() {
@@ -610,29 +772,29 @@ function zeigeTafel(name) {
 }
 function knoepfe() {
   $('b-variante').textContent = plan.varianten[plan.akt].name + ' ▾'; $('b-undo').disabled = !zurueck.length; $('b-redo').disabled = !vor.length
-  $('b-oben').textContent = steuer.getPolarAngle() < 0.2 ? 'Schräg' : 'Von oben'; $('b-waende').textContent = waendeHoch ? 'Wände flach' : 'Wände hoch'
-  $('b-fertig').hidden = !wandModus; $('unten').hidden = $('ansicht').hidden = !!wandModus
+  $('b-oben').textContent = blick.neig < 0.2 ? 'Schräg' : 'Von oben'; $('b-waende').textContent = waendeHoch ? 'Wände flach' : 'Wände hoch'
+  $('bauen').hidden = !wandModus; $('unten').hidden = $('ansicht').hidden = !!wandModus
 }
 const TUN = {
-  zu() { if (tafel === 'scan') gescannt = null; if (wandModus) wandModus.wand = null; else wahl = null; zeigeTafel(null); zeigeWahl() },
+  zu() { if (tafel === 'scan') gescannt = null; if (wandModus) wandModus = { raum: wandModus.raum }; else wahl = null; zeigeTafel(null); zeigeWahl() },
   neu: () => zeigeTafel('vorlagen'),
   vorlage(t) { const m = moebel(t); plan.moebel.push(m); if (plan.raeume.length) hinstellen(m); else { wahl = { art: 'moebel', id: m.id }; geaendert(); zeigeTafel('moebelstueck') } },
   hin: w => hinstellen(finde(w)),
-  zeigen(w) { const s = steht()[w]; wahl = { art: 'moebel', id: w }; zeigeTafel('moebelstueck'); groesse(); const r = raumBei(s.x, s.z); if (r) kameraAufRaum(r); else kameraAufAlles(); zeigeWahl() },
+  zeigen(w) { const s = steht()[w]; wahl = { art: 'moebel', id: w }; zeigeTafel('moebelstueck'); insBild(s.x, s.z); zeigeWahl() },
   platz(p) { const m = finde(wahl.id), s = steht()[m.id]; m.platz = p; if (s) { if (p === 'wand') { const n = naechsteWand(s.x, s.z, kanten(raumBei(s.x, s.z) ?? plan.raeume[0])); anWand(m, s, n.k, n.t, 1.2) } else s.y = p === 'oben' ? ablageHoehe(m, s) : 0 } geaendert(); zeigeTafel(tafel) },
   dreh(g) { const m = finde(wahl.id), s = steht()[m.id]; dreheMoebel(m, s.r + g * Math.PI / 180); einrasten(m, s); geaendert(); zeigeTafel(tafel) },
   farbe(f) { if (tafel === 'raum') raumVon(wahl.id).boden = f; else finde(wahl.id).farbe = f; geaendert(); zeigeTafel(tafel) },
   ablage() { delete steht()[wahl.id]; wahl = null; geaendert(); zeigeTafel('moebel') },
   doppelt() { const m = { ...finde(wahl.id), id: id() }; plan.moebel.push(m); if (plan.raeume.length) hinstellen(m); else geaendert() },
   loeschen() { plan.moebel = plan.moebel.filter(m => m.id !== wahl.id); for (const v of plan.varianten) delete v.steht[wahl.id]; wahl = null; geaendert(); zeigeTafel(null); melde('Gelöscht. „Rückgängig“ holt es zurück.') },
-  raum(r) { wahl = { art: 'raum', id: r }; zeigeTafel('raum'); groesse(); kameraAufRaum(raumVon(r)); zeigeWahl() },
+  raum(r) { wahl = { art: 'raum', id: r }; zeigeTafel('raum'); kameraAufRaum(raumVon(r)); zeigeWahl() },
   raumneu: neuerRaum, waende: () => wandModusAn(raumVon(wahl.id)), naeher: () => kameraAufRaum(raumVon(wahl.id)),
   raumdreh(g) { dreheRaum(raumVon(wahl.id), g * Math.PI / 180); geaendert() },
   raumweg() { const r = raumVon(wahl.id); for (const v of plan.varianten) for (const [k, s] of Object.entries(v.steht)) if (drin(r.ecken, s.x, s.z)) delete v.steht[k]; plan.raeume = plan.raeume.filter(x => x !== r); wahl = null; geaendert(); zeigeTafel(null); melde('Raum gelöscht, die Möbel liegen in der Ablage.') },
-  oeffnung(a) { const r = raumVon(wandModus.raum), k = kanten(r)[wandModus.wand], [, w, h, y] = OEFFNUNG[a]; r.luecken.push({ id: id(), art: a, wand: k.i, bei: k.l / 2, w: Math.min(w, k.l), h: Math.min(h, r.h - y), y }); geaendert(); zeigeTafel(tafel) },
-  oeffnungweg(o) { const r = raumVon(wandModus.raum); r.luecken = r.luecken.filter(x => x.id !== o); geaendert(); zeigeTafel(tafel) },
+  lueckeweg() { const r = raumVon(wandModus.raum); uebernimm(r, wandModus.luecke); r.luecken = r.luecken.filter(o => o.id !== wandModus.luecke); wandModus = { raum: r.id }; geaendert(); zeigeTafel(null) },
   eckerein() { eckeRein(raumVon(wandModus.raum), wandModus.wand); geaendert(); zeigeTafel(tafel) },
-  eckeraus() { eckeRaus(raumVon(wandModus.raum), wandModus.wand); geaendert(); zeigeTafel(tafel) },
+  nische() { nischeRein(raumVon(wandModus.raum), wandModus.wand); wandModus = { raum: wandModus.raum }; geaendert(); zeigeTafel(null) },
+  eckeraus() { if (!geht(umbauen(raumVon(wandModus.raum), e => e.splice(wandModus.ecke, 1)))) return; wandModus = { raum: wandModus.raum }; geaendert(); zeigeTafel(null) },
   variante(i) { plan.akt = +i; wahl = null; geaendert(); zeigeTafel(tafel) },
   varianteneu() { plan.varianten.push({ id: id(), name: 'Idee ' + plan.varianten.length, steht: structuredClone(steht()) }); plan.akt = plan.varianten.length - 1; geaendert(); zeigeTafel('varianten') },
   varianteweg(i) { plan.varianten.splice(+i, 1); if (plan.akt >= +i) plan.akt--; geaendert(); zeigeTafel(tafel) },
@@ -656,22 +818,22 @@ $('tafel').addEventListener('change', async e => {
   if (!f) return
   const ziel = tafel === 'raum' ? raumVon(wahl.id) : tafel === 'moebelstueck' ? finde(wahl.id) : null
   if (f === 'name') ziel.name = el.value.trim() || ziel.name
-  else if (f !== 'r' && !(w >= (/^y$|-y$|-bei$/.test(f) ? 0 : 0.01) && w <= 50)) { melde('Bitte ein Maß zwischen 1 und 5000 Zentimetern eingeben.'); return zeigeTafel(tafel) }
-  else if (f === 'laenge') wandLaenge(raumVon(wandModus.raum), wandModus.wand, w)
-  else if (f.startsWith('o-')) { const r = raumVon(wandModus.raum), [, oid, was] = f.split('-'), o = r.luecken.find(x => x.id === oid), l = kanten(r)[o.wand].l; o[was] = w; o.w = Math.min(o.w, l); o.bei = klemm(o.bei, o.w / 2, l - o.w / 2) }
+  else if (f.startsWith('winkel-')) { if (!(el.valueAsNumber > 5 && el.valueAsNumber < 355)) { melde('Bitte einen Winkel zwischen 5 und 355 Grad eingeben.'); return zeigeTafel(tafel) } geht(setzeWinkel(raumVon(wandModus.raum), +f.split('-')[1], el.valueAsNumber)) }
+  else if (f !== 'r' && !(w >= (/^y$|-y$|-rand$/.test(f) ? 0 : 0.01) && w <= 50)) { melde('Bitte ein Maß zwischen 1 und 5000 Zentimetern eingeben.'); return zeigeTafel(tafel) }
+  else if (f === 'laenge') geht(wandLaenge(raumVon(wandModus.raum), wandModus.wand, w))
+  else if (f.startsWith('o-')) { const r = raumVon(wandModus.raum), o = uebernimm(r, wandModus.luecke), l = kanten(r)[o.wand].l, rand = f === 'o-rand' ? w : o.bei - o.w / 2; if (f !== 'o-rand') o[f.slice(2)] = w; o.w = Math.min(o.w, l); o.bei = klemm(rand + o.w / 2, o.w / 2, l - o.w / 2) }
   else if (f === 'y') { const s = steht()[wahl.id]; s.y = klemm(w, 0, Math.max(0, (raumBei(s.x, s.z)?.h ?? 9) - ziel.h)) }
   else if (f !== 'r') { ziel[f] = w; if (tafel === 'moebelstueck') for (const v of plan.varianten) { const s = v.steht[ziel.id]; if (s && ziel.platz === 'wand') { const n = naechsteWand(s.x, s.z, plan.raeume.flatMap(kanten)); anWand(ziel, s, n.k, n.t, s.y) } } if (tafel === 'moebelstueck' && steht()[ziel.id] && ziel.platz !== 'wand') einrasten(ziel, steht()[ziel.id]) }
   geaendert(); zeigeTafel(tafel)
 })
 const klick = (k, f) => $(k).addEventListener('click', f)
 klick('b-scan', scannen); klick('b-raeume', () => zeigeTafel('raeume')); klick('b-moebel', () => zeigeTafel('moebel')); klick('b-liste', () => zeigeTafel('liste')); klick('b-menue', () => zeigeTafel('menue')); klick('b-variante', () => zeigeTafel('varianten'))
-klick('b-undo', () => springe(zurueck, vor)); klick('b-redo', () => springe(vor, zurueck)); klick('b-fertig', () => { wandModusAus(); kameraAufAlles() })
-klick('b-oben', () => kameraAufAlles(steuer.getPolarAngle() >= 0.2)); klick('b-waende', () => { waendeHoch = !waendeHoch; knoepfe(); neuMalen() })
-steuer.addEventListener('end', knoepfe)
+klick('b-undo', () => springe(zurueck, vor)); klick('b-redo', () => springe(vor, zurueck)); klick('b-fertig', () => { wandModusAus(); kameraAufAlles() }); for (const a of Object.keys(OEFFNUNG)) klick('b-' + a, () => luckeDazu(a))
+klick('b-oben', () => kameraAufAlles(blick.neig >= 0.2)); klick('b-waende', () => { waendeHoch = !waendeHoch; knoepfe(); neuMalen() })
 addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); e.shiftKey ? springe(vor, zurueck) : springe(zurueck, vor) } })
 
 try { plan = await laden() } catch (e) { plan = beispielPlan(); melde('Der gespeicherte Plan ließ sich nicht öffnen: ' + e.message) }
 stand = JSON.stringify(plan)
 farbenLesen(); groesse(); baue(); kameraAufAlles(); schleife()
 if (NATIV) RoomScan.isSupported().then(({ supported }) => { $('b-scan').hidden = !supported })
-window.raumplaner = { plan: () => plan, scanUmwandeln, koerper, kamera, setzePlan, leererPlan } // für automatische Tests
+window.raumplaner = { plan: () => plan, scanUmwandeln, koerper, kamera, blick, setzePlan, leererPlan } // für automatische Tests
