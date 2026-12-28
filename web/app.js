@@ -20,39 +20,39 @@ const INNENWAND = 0.1 // Abstand zweier angedockter Räume, also die Dicke der W
 const T = {
   bett: ['Bett', 1.6, 2.05, 0.55, '#7d95a8', 'boden'], sofa: ['Sofa', 2.1, 0.9, 0.8, '#b0573c', 'boden'],
   sessel: ['Sessel', 0.8, 0.8, 0.85, '#c98a3b', 'boden'], stuhl: ['Stuhl', 0.45, 0.5, 0.88, '#a9794b', 'boden'],
-  tisch: ['Tisch', 1.4, 0.8, 0.75, '#c39a6b', 'boden'], schreibtisch: ['Schreibtisch', 1.4, 0.7, 0.74, '#d8c3a0', 'boden'],
-  schrank: ['Kleiderschrank', 1.5, 0.6, 2.0, '#e8e2d6', 'boden'], regal: ['Regal', 0.8, 0.3, 1.8, '#c39a6b', 'boden'],
-  kommode: ['Kommode', 0.8, 0.45, 0.85, '#e8e2d6', 'boden'], nachttisch: ['Nachttisch', 0.45, 0.4, 0.5, '#c39a6b', 'boden'],
-  hantelbank: ['Hantelbank', 0.6, 1.3, 0.5, '#3a3f45', 'boden'], kasten: ['Kiste / Sonstiges', 0.6, 0.4, 0.4, '#b9a27f', 'boden'],
+  tisch: ['Tisch 1', 1.4, 0.8, 0.75, '#c39a6b', 'boden'], schreibtisch: ['Schreibtisch', 1.4, 0.7, 0.74, '#d8c3a0', 'boden'],
+  schrank: ['Kleiderschrank 1', 1.5, 0.6, 2.0, '#e8e2d6', 'boden'], regal: ['Regal 1', 0.8, 0.3, 1.8, '#c39a6b', 'boden'],
+  kommode: ['Kommode', 0.8, 0.45, 0.85, '#e8e2d6', 'boden'], nachttisch: ['Nachttisch 1', 0.45, 0.4, 0.5, '#c39a6b', 'boden'],
+  hantelbank: ['Hantelbank', 0.6, 1.3, 0.5, '#3a3f45', 'boden'], kasten: ['Kiste', 0.6, 0.4, 0.4, '#b9a27f', 'boden'],
   teppich: ['Teppich', 2.0, 1.4, 0.01, '#a34a4a', 'boden'], lampe: ['Stehlampe', 0.35, 0.35, 1.6, '#e9c46a', 'boden'],
   pflanze: ['Pflanze', 0.4, 0.4, 1.0, '#5c8a4a', 'boden'], kuehlschrank: ['Kühlschrank', 0.6, 0.65, 1.8, '#e4e8ea', 'boden'],
   herd: ['Herd', 0.6, 0.6, 0.85, '#d5dadd', 'boden'], waschmaschine: ['Waschmaschine', 0.6, 0.6, 0.85, '#f1f3f4', 'boden'],
-  spuele: ['Spüle / Waschbecken', 0.6, 0.5, 0.85, '#eef1f2', 'boden'], toilette: ['Toilette', 0.38, 0.65, 0.8, '#f4f6f6', 'boden'],
+  spuele: ['Waschbecken', 0.6, 0.5, 0.85, '#eef1f2', 'boden'], toilette: ['Toilette', 0.38, 0.65, 0.8, '#f4f6f6', 'boden'],
   wanne: ['Badewanne', 1.7, 0.75, 0.58, '#f4f6f6', 'boden'],
-  ecksofa: ['Ecksofa', 2.6, 1.7, 0.82, '#6f7f86', 'boden'], rundtisch: ['Runder Tisch', 0.9, 0.9, 0.75, '#c39a6b', 'boden'],
-  pctisch: ['Computertisch', 1.8, 0.8, 0.75, '#8a5a35', 'boden'], chefsessel: ['Chefsessel', 0.74, 0.6, 1.15, '#b98f8c', 'boden'],
-  buerostuhl: ['Bürostuhl', 0.62, 0.62, 1.0, '#3a3f45', 'boden'], kleiderstange: ['Kleiderstange', 1.2, 0.45, 1.6, '#3a3f45', 'boden'],
-  waeschestaender: ['Wäscheständer', 1.8, 0.55, 1.0, '#dfe4e6', 'boden'], kratzbaum: ['Kratzbaum', 1.0, 0.62, 1.85, '#54575d', 'boden'],
+  ecksofa: ['Ecksofa', 2.6, 1.7, 0.82, '#6f7f86', 'boden'], rundtisch: ['Tisch 2', 0.9, 0.9, 0.75, '#c39a6b', 'boden'],
+  pctisch: ['Computertisch', 1.8, 0.8, 0.75, '#8a5a35', 'boden'], chefsessel: ['Bürostuhl 3', 0.74, 0.6, 1.15, '#b98f8c', 'boden'],
+  buerostuhl: ['Bürostuhl 1', 0.62, 0.62, 1.0, '#3a3f45', 'boden'], kleiderstange: ['Kleiderstange', 1.2, 0.45, 1.6, '#3a3f45', 'boden'],
+  waeschestaender: ['Wäscheständer', 1.8, 0.55, 1.0, '#5f6b70', 'boden'], kratzbaum: ['Kratzbaum', 1.0, 0.62, 1.85, '#54575d', 'boden'],
   squatrack: ['Squat-Rack', 2.0, 1.22, 2.15, '#d0312d', 'boden'], hantelstaender: ['Hantelständer', 1.2, 0.5, 0.8, '#3a3f45', 'boden'],
-  industrieregal: ['Industrieregal', 1.2, 0.35, 1.75, '#4a3024', 'boden'], kombischrank: ['Schrank mit Fächern', 1.05, 0.4, 1.75, '#b9793f', 'boden'],
-  halbschrank: ['Halbhoher Schrank', 0.95, 0.4, 1.1, '#b9793f', 'boden'], lowboard: ['Fernsehschrank', 1.6, 0.45, 0.45, '#b9793f', 'boden'],
-  rollwagen: ['Werkstattwagen', 0.7, 0.35, 0.78, '#23262a', 'boden'], katzenklo: ['Katzenklo', 0.42, 0.56, 0.44, '#e4e6e6', 'boden'],
-  wuerfelregal: ['Würfelregal', 1.47, 0.39, 0.77, '#f1f0ec', 'boden'], nachttisch2: ['Nachttisch mit Füßen', 0.46, 0.38, 0.68, '#f1f0ec', 'boden'],
-  drehstuhl: ['Drehstuhl mit runder Lehne', 0.6, 0.58, 0.82, '#3b3d40', 'boden'], sitzsack: ['Sitzsack', 0.95, 0.95, 0.95, '#dccfae', 'boden'],
-  spiegelschrank: ['Kleiderschrank mit Spiegel und Schubladen', 1.2, 0.5, 1.8, '#f1f0ec', 'boden'], rahmenschrank: ['Kleiderschrank mit Rahmentüren', 1.17, 0.5, 1.74, '#f1f0ec', 'boden'],
+  industrieregal: ['Regal 2', 1.2, 0.35, 1.75, '#4a3024', 'boden'], kombischrank: ['Schrank 1', 1.05, 0.4, 1.75, '#b9793f', 'boden'],
+  halbschrank: ['Schrank 2', 0.95, 0.4, 1.1, '#b9793f', 'boden'], lowboard: ['Fernsehschrank', 1.6, 0.45, 0.45, '#b9793f', 'boden'],
+  rollwagen: ['Werkstattwagen', 0.7, 0.35, 0.78, '#23262a', 'boden'], katzenklo: ['Katzenklo 1', 0.42, 0.56, 0.44, '#e4e6e6', 'boden'],
+  wuerfelregal: ['Regal 3', 1.47, 0.39, 0.77, '#f1f0ec', 'boden'], nachttisch2: ['Nachttisch 2', 0.46, 0.38, 0.68, '#f1f0ec', 'boden'],
+  drehstuhl: ['Bürostuhl 2', 0.6, 0.58, 0.82, '#3b3d40', 'boden'], sitzsack: ['Sitzsack', 0.95, 0.95, 0.95, '#dccfae', 'boden'],
+  spiegelschrank: ['Kleiderschrank 2', 1.2, 0.5, 1.8, '#f1f0ec', 'boden'], rahmenschrank: ['Kleiderschrank 3', 1.17, 0.5, 1.74, '#f1f0ec', 'boden'],
   egitarre: ['E-Gitarre', 0.33, 0.1, 1.0, '#4b5058', 'wand'], agitarre: ['Akustikgitarre', 0.4, 0.15, 1.04, '#d07a2a', 'wand'],
-  katzenschrank: ['Katzenklo-Schrank', 1.0, 0.55, 0.52, '#c9935a', 'boden'],
-  haengeregal: ['Hängeregal mit Winkeln', 0.6, 0.2, 0.26, '#3b2a22', 'wand'], katzenhoehle: ['Katzenhöhle', 0.42, 0.34, 0.4, '#54575d', 'wand'],
-  katzenbruecke: ['Katzenbrücke', 0.95, 0.28, 0.42, '#54575d', 'wand'], katzenstufe: ['Katzenstufe', 0.42, 0.28, 0.12, '#54575d', 'wand'],
-  katzendoppel: ['Doppelstufe mit Säule', 0.65, 0.28, 0.42, '#54575d', 'wand'], katzenschale: ['Katzenmulde', 0.52, 0.32, 0.18, '#54575d', 'wand'],
+  katzenschrank: ['Katzenklo 2', 1.0, 0.55, 0.52, '#c9935a', 'boden'],
+  haengeregal: ['Wandregal 2', 0.6, 0.2, 0.26, '#3b2a22', 'wand'], katzenhoehle: ['Katzenhöhle', 0.42, 0.34, 0.4, '#54575d', 'wand'],
+  katzenbruecke: ['Katzenbrücke', 0.95, 0.28, 0.42, '#54575d', 'wand'], katzenstufe: ['Katzenstufe 1', 0.42, 0.28, 0.12, '#54575d', 'wand'],
+  katzendoppel: ['Katzenstufe 2', 0.65, 0.28, 0.42, '#54575d', 'wand'], katzenschale: ['Katzenmulde', 0.52, 0.32, 0.18, '#54575d', 'wand'],
   kratzbrett: ['Kratzbrett', 0.38, 0.04, 0.55, '#3f4247', 'wand'],
-  wandregal: ['Wandregal', 0.8, 0.25, 0.04, '#c39a6b', 'wand'], haengeschrank: ['Hängeschrank', 0.8, 0.35, 0.6, '#e8e2d6', 'wand'],
+  wandregal: ['Wandregal 1', 0.8, 0.25, 0.04, '#c39a6b', 'wand'], haengeschrank: ['Hängeschrank', 0.8, 0.35, 0.6, '#e8e2d6', 'wand'],
   bild: ['Bild', 0.7, 0.03, 0.5, '#4a6fa5', 'wand'], spiegel: ['Spiegel', 0.5, 0.03, 1.2, '#cfe3ea', 'wand'],
-  fernseherwand: ['Fernseher an der Wand', 1.23, 0.06, 0.71, '#1f2326', 'wand'],
+  fernseherwand: ['Wandfernseher', 1.23, 0.06, 0.71, '#1f2326', 'wand'],
   fernseher: ['Fernseher', 1.23, 0.25, 0.76, '#1f2326', 'oben'], monitor: ['Monitor', 0.61, 0.2, 0.48, '#1f2326', 'oben'],
 }
 const GRUPPEN = {
-  'Wohnen und Schlafen': ['bett', 'nachttisch', 'nachttisch2', 'schrank', 'spiegelschrank', 'rahmenschrank', 'kombischrank', 'halbschrank', 'lowboard', 'kommode', 'regal', 'wuerfelregal', 'industrieregal', 'kleiderstange', 'sofa', 'ecksofa', 'sessel', 'sitzsack', 'teppich', 'lampe', 'pflanze'],
+  'Wohnen und Schlafen': ['bett', 'nachttisch', 'nachttisch2', 'schrank', 'spiegelschrank', 'rahmenschrank', 'kleiderstange', 'kombischrank', 'halbschrank', 'lowboard', 'kommode', 'regal', 'industrieregal', 'wuerfelregal', 'sofa', 'ecksofa', 'sessel', 'sitzsack', 'teppich', 'lampe', 'pflanze'],
   'Tische und Stühle': ['tisch', 'rundtisch', 'stuhl', 'schreibtisch', 'pctisch', 'buerostuhl', 'drehstuhl', 'chefsessel'],
   'Küche und Bad': ['kuehlschrank', 'herd', 'spuele', 'waschmaschine', 'toilette', 'wanne', 'waeschestaender'],
   'Katzen': ['kratzbaum', 'katzenhoehle', 'katzenbruecke', 'katzenstufe', 'katzendoppel', 'katzenschale', 'kratzbrett', 'katzenklo', 'katzenschrank'],
@@ -1105,6 +1105,8 @@ function scanUmwandeln(roh) {
       if (typ === 'schrank' && m.h < 1.2) { m.typ = 'kommode'; m.name = 'Kommode' }
       if (typ === 'schrank' && ort.y > 0.8) { m.typ = 'haengeschrank'; m.name = 'Hängeschrank' }
       if (typ === 'kasten') m.name = 'Unbekanntes Teil'
+      if (typ === 'schrank' && m.typ === 'schrank') m.name = 'Schrank'
+      if (typ === 'tisch') m.name = 'Tisch'
       const vorn = p => Math.min(...ks.map(k => (ort.x + p * Math.sin(ort.r) * m.d / 2 - k.x) * k.nx + (ort.z + p * Math.cos(ort.r) * m.d / 2 - k.z) * k.nz).map(Math.abs))
       if (vorn(1) < 0.2 && vorn(-1) > vorn(1)) ort.r += Math.PI // Rückseite gehört an die Wand
       if (m.typ === 'haengeschrank' || typ === 'fernseherwand') { const n = naechsteWand(x, z, ks); if (n.ab < 0.3) { m.platz = 'wand'; anWand(m, ort, n.k, n.t, ort.y) } else if (typ === 'fernseherwand') { m.typ = 'fernseher'; m.name = 'Fernseher'; m.platz = 'oben' } }
@@ -1161,15 +1163,45 @@ function massZeile(m, f) {
   return `<div class="mass-zeile"><b>${name}</b>${fest ? '' : `<span class="wahl">${seiten.map((w, i) => `<button data-t="anker" data-w="${f}${w}" class="${anker[f] === w ? 'an' : ''}" aria-label="${texte[i]}"><svg viewBox="0 0 24 24"><path d="${bilder[i]}"/></svg></button>`).join('')}</span>`}<input id="f-${f}" data-f="${f}" type="number" inputmode="decimal" min="1" value="${wert}" aria-label="${name} in Zentimetern"><i>cm</i><input type="range" id="s-${f}" data-s="${f}" min="1" max="${Math.max(bis, Math.ceil(wert * 1.5))}" value="${wert}" aria-label="${name} nach Gefühl"></div>`
 }
 
+// ---------- Kleine isometrische Vorschaubilder, aus den 3D-Modellen gezeichnet ----------
+const bilder = new Map(), wartend = new Map() // Schlüssel → fertiges Bild / Möbel, das noch gezeichnet wird
+let fotograf = null
+function vorschau(m) {
+  const k = JSON.stringify([m.typ, m.w, m.d, m.h, m.farbe, m.opt]); if (!bilder.has(k)) wartend.set(k, m)
+  return `<img alt="" class="vorschau" data-bild="${esc(k)}" ${bilder.has(k) ? `src="${bilder.get(k)}"` : ''}>`
+}
+function zeichneVorschau(m) {
+  if (!fotograf) {
+    const maler2 = new THREE.WebGLRenderer({ antialias: true, alpha: true }), buehne2 = new THREE.Scene(), licht = new THREE.DirectionalLight('#fff4e0', 2.3)
+    maler2.setSize(240, 180, false); licht.position.set(-1.2, 3, 2.2); buehne2.add(licht, new THREE.HemisphereLight('#ffffff', '#9fb5b0', 2)); fotograf = { maler2, buehne2, auge: new THREE.OrthographicCamera() }
+  }
+  const { maler2, buehne2, auge } = fotograf, g = baueMoebel(m), box = new THREE.Box3().setFromObject(g), mitte3 = box.getCenter(new THREE.Vector3())
+  auge.position.copy(mitte3).add(new THREE.Vector3(1, 0.82, 1).multiplyScalar(10)); auge.lookAt(mitte3); auge.updateMatrixWorld()
+  let bx = 0, by = 0; for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) { const p = new THREE.Vector3(x, y, z).applyMatrix4(auge.matrixWorldInverse); bx = Math.max(bx, Math.abs(p.x)); by = Math.max(by, Math.abs(p.y)) }
+  const halb = Math.max(by, bx * 0.75) * 1.06; Object.assign(auge, { left: -halb / 0.75, right: halb / 0.75, top: halb, bottom: -halb, near: 0.1, far: 40 }); auge.updateProjectionMatrix()
+  buehne2.add(g); maler2.render(buehne2, auge); const bild = maler2.domElement.toDataURL(); buehne2.remove(g); g.traverse(o => o.geometry?.dispose()); return bild
+}
+// Zeichnet immer nur ein paar je Bildwechsel, damit die Liste sofort aufgeht
+let zeichnet = false
+function ladeVorschauen() {
+  if (zeichnet || !wartend.size) return
+  zeichnet = true
+  requestAnimationFrame(() => {
+    const ende = performance.now() + 10
+    for (const [k, m] of wartend) { wartend.delete(k); bilder.set(k, zeichneVorschau(m)); for (const el of $('tafel').querySelectorAll('img.vorschau:not([src])')) if (el.dataset.bild === k) el.src = bilder.get(k); if (performance.now() > ende) break }
+    zeichnet = false; ladeVorschauen()
+  })
+}
+
 const TAFELN = {
   moebel() {
     const orte = new Map([['', []], ...plan.raeume.map(r => [r.id, []]), ['draussen', []]])
     for (const m of plan.moebel) { const s = steht()[m.id]; orte.get(s ? raumBei(s.x, s.z)?.id ?? 'draussen' : '').push(m) }
-    const zeile = (m, da) => `<div class="zeile"><div>${esc(m.name)}<small>${masse(m)}</small></div><button data-t="${da ? 'zeigen' : 'hin'}" data-w="${m.id}" class="${da ? '' : 'haupt'}">${da ? 'Zeigen' : 'Hinstellen'}</button></div>`
+    const zeile = (m, da) => `<div class="zeile">${vorschau(m)}<div>${esc(m.name)}<small>${masse(m)}</small></div><button data-t="${da ? 'zeigen' : 'hin'}" data-w="${m.id}" class="${da ? '' : 'haupt'}">${da ? 'Zeigen' : 'Hinstellen'}</button></div>`
     return kopf('Möbel') + `<button class="haupt" data-t="neu" style="width:100%">Neues Möbel anlegen</button><h3>Ablage</h3>` + (orte.get('').map(m => zeile(m)).join('') || '<p>Leer. Was gerade keinen Platz hat, landet hier.</p>') +
       [...orte].filter(([k, l]) => k && l.length).map(([k, l]) => `<h3>${esc(raumVon(k)?.name ?? 'Außerhalb der Räume')}</h3>` + l.map(m => zeile(m, true)).join('')).join('')
   },
-  vorlagen: () => kopf('Was ist es?') + '<p>Maße, Name und Farbe änderst du im nächsten Schritt.</p>' + Object.entries(GRUPPEN).map(([n, l]) => `<h3>${n}</h3><div class="vorlagen">${l.map(k => `<button data-t="vorlage" data-w="${k}">${T[k][0]}<small>${cm(T[k][1])} × ${cm(T[k][2])} × ${cm(T[k][3])} cm</small></button>`).join('')}</div>`).join(''),
+  vorlagen: () => kopf('Was ist es?') + '<p>Maße, Name und Farbe änderst du im nächsten Schritt.</p>' + Object.entries(GRUPPEN).map(([n, l]) => `<h3>${n}</h3><div class="vorlagen">${l.map(k => `<button data-t="vorlage" data-w="${k}">${vorschau(moebel(k))}${T[k][0]}<small>${cm(T[k][1])} × ${cm(T[k][2])} × ${cm(T[k][3])} cm</small></button>`).join('')}</div>`).join(''),
   moebelstueck() {
     const m = finde(wahl.id), s = steht()[m.id], grad = s && Math.round(((s.r * 180 / Math.PI) % 360 + 360) % 360)
     return kopf(m.name) + (s ? warnungen(m, s).map(w => `<p class="warnung">${esc(w)}</p>`).join('') : '') + `<label>Name<input id="f-name" data-f="name" value="${esc(m.name)}"></label>${massZeile(m, 'w')}${massZeile(m, 'd')}${massZeile(m, 'h')}${s ? '<p>Die gelbe Kante bleibt stehen.</p>' : ''}` +
@@ -1196,14 +1228,14 @@ const TAFELN = {
     if (!plan.akt) return kopf('Umzugsliste') + `<p>Die Liste zeigt, was sich gegenüber „${esc(a.name)}“ ändert. Leg dafür zuerst eine Variante an und räum dort um.</p><button class="haupt" data-t="varianteneu" style="width:100%">Neue Variante anlegen</button>`
     const ort = s => s ? raumBei(s.x, s.z)?.name ?? 'Außerhalb' : null, gruppen = {}
     for (const m of plan.moebel) { const s = a.steht[m.id], t = b.steht[m.id], von = ort(s), nach = ort(t); let g = null; if (!s && t) g = `Neu in: ${nach}`; else if (s && !t) g = `Raus aus: ${von}`; else if (s && von !== nach) g = `${von} → ${nach}`; else if (s && (Math.hypot(s.x - t.x, s.z - t.z) > 0.05 || Math.abs(Math.sin((s.r - t.r) / 2)) > 0.02 || Math.abs(s.y - t.y) > 0.05)) g = `Umstellen in: ${von}`; if (g) (gruppen[g] ??= []).push(m) }
-    return kopf('Umzugsliste') + `<p>Von „${esc(a.name)}“ zu „${esc(b.name)}“</p>` + (Object.entries(gruppen).map(([g, l]) => `<h3>${esc(g)}</h3>` + l.map(m => `<div class="zeile"><div>${esc(m.name)}<small>${masse(m)}</small></div><button data-t="zeigen" data-w="${m.id}" ${b.steht[m.id] ? '' : 'disabled'}>Zeigen</button></div>`).join('')).join('') || '<p>Noch keine Unterschiede.</p>')
+    return kopf('Umzugsliste') + `<p>Von „${esc(a.name)}“ zu „${esc(b.name)}“</p>` + (Object.entries(gruppen).map(([g, l]) => `<h3>${esc(g)}</h3>` + l.map(m => `<div class="zeile">${vorschau(m)}<div>${esc(m.name)}<small>${masse(m)}</small></div><button data-t="zeigen" data-w="${m.id}" ${b.steht[m.id] ? '' : 'disabled'}>Zeigen</button></div>`).join('')).join('') || '<p>Noch keine Unterschiede.</p>')
   },
   menue: () => kopf('Plan') + `<div class="reihe"><button data-t="teilen">${NATIV ? 'Plan teilen' : 'Plan kopieren'}</button></div><p>${NATIV ? 'Schickt den Plan als Datei, zum Beispiel per AirDrop vom iPad ans iPhone.' : 'Kopiert den Plan als Text. In der App kannst du ihn unten wieder einfügen.'}</p><h3>Plan öffnen</h3><label>Datei<input type="file" id="datei" accept=".json,application/json"></label><label style="margin-top:10px">Oder Text einfügen<textarea id="text"></textarea></label><div class="reihe"><button data-t="einfuegen">Text öffnen</button></div><h3>Neu anfangen</h3><p>Ersetzt den jetzigen Plan. Mit „Rückgängig“ kommst du zurück.</p><div class="reihe"><button data-t="leer">Leerer Plan</button><button data-t="beispiel">Beispiel-Wohnung</button></div>${version && `<p>Raumplaner ${esc(version)}</p>`}`,
 }
 function zeigeTafel(name) {
   const oben = name === tafel ? $('tafel').scrollTop : 0
   tafel = name; $('tafel').hidden = !name; document.body.classList.toggle('offen', !!name)
-  if (name) { $('tafel').innerHTML = TAFELN[name](); $('tafel').scrollTop = oben }
+  if (name) { wartend.clear(); $('tafel').innerHTML = TAFELN[name](); ladeVorschauen(); $('tafel').scrollTop = oben }
 }
 function knoepfe() {
   $('b-variante').textContent = plan.varianten[plan.akt].name + ' ▾'; $('b-undo').disabled = !zurueck.length; $('b-redo').disabled = !vor.length
