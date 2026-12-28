@@ -24,17 +24,18 @@ button svg{display:block;width:22px;height:22px;margin:auto;fill:none;stroke:cur
 .plus::after{content:"+";width:24px;height:24px;border-radius:50%;background:#1c1800;color:var(--band);font:700 20px/23px system-ui;text-align:center}
 .ecke{width:44px;height:44px;display:grid;place-items:center;border-radius:50%}
 .ecke::after{content:"";width:20px;height:20px;border-radius:50%;background:#fff;border:5px solid #1c1800}
-#oben,#unten,#bauen,#ansicht{position:absolute;display:flex;gap:8px;pointer-events:none}
-#oben *,#unten *,#bauen *,#ansicht *{pointer-events:auto}
+#oben,#unten,#bauen,#wandnav,#ansicht{position:absolute;display:flex;gap:8px;pointer-events:none}
+#oben *,#unten *,#bauen *,#wandnav *,#ansicht *{pointer-events:auto}
 #oben{top:calc(12px + env(safe-area-inset-top,0px));left:12px;right:12px;justify-content:space-between}
 #oben span{display:flex;gap:8px}
 #oben .breit{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #oben button[aria-label]{padding:8px}
-#unten,#bauen{bottom:calc(14px + env(safe-area-inset-bottom,0px));left:8px;right:8px;justify-content:center;flex-wrap:wrap}
+#unten,#bauen,#wandnav{bottom:calc(14px + env(safe-area-inset-bottom,0px));left:8px;right:8px;justify-content:center;flex-wrap:wrap}
 #b-scan{background:var(--band);color:#1c1800}
 #ansicht{top:calc(66px + env(safe-area-inset-top,0px));right:12px;flex-direction:column}
 #ansicht button{font-size:14px;padding:6px 10px}
-#b-fertig{background:var(--band);color:#1c1800}
+#wandname{flex:1 0 100%;margin:0;text-align:center;color:#fff;font-weight:700;text-shadow:0 1px 3px #000a}
+#b-fertig,#b-wandzu{background:var(--band);color:#1c1800}
 #meldung{position:absolute;left:50%;top:calc(70px + env(safe-area-inset-top,0px));transform:translateX(-50%);margin:0;width:max-content;max-width:min(420px,calc(100% - 32px));z-index:2;background:#13201e;color:#fff;border-radius:10px;padding:10px 16px;font-size:15px}
 #tafel{position:fixed;right:0;top:0;width:350px;height:100%;overflow-y:auto;touch-action:pan-y;background:var(--papier);padding:calc(14px + env(safe-area-inset-top,0px)) 18px calc(24px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch}
 #tafel h2{font-size:22px;line-height:1.15;margin:0;overflow-wrap:anywhere}
@@ -76,9 +77,9 @@ textarea{min-height:90px}
 #tafel p.warnung{color:var(--rot);font-weight:600}
 .oeffnung{border-top:1px solid var(--linie);padding:10px 0}
 .oeffnung .drei{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(min-width:761px){body.offen :is(#oben,#ansicht){right:362px}body.offen :is(#unten,#bauen){right:358px}}
+@media(min-width:761px){body.offen :is(#oben,#ansicht){right:362px}body.offen :is(#unten,#bauen,#wandnav){right:358px}}
 @media(max-width:760px){
   #tafel{top:auto;bottom:0;width:100%;height:auto;max-height:50%;padding-top:14px;border-radius:14px 14px 0 0}
-  body.offen :is(#ansicht,#unten,#bauen){display:none}
+  body.offen :is(#ansicht,#unten,#bauen,#wandnav){display:none}
   :is(#unten,#bauen) button{padding-inline:12px;font-size:15px}
 }

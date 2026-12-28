@@ -22,12 +22,20 @@
   <div id="ansicht">
     <button id="b-oben">Von oben</button>
     <button id="b-waende">Wände flach</button>
+    <button id="b-wand">Wand von vorne</button>
   </div>
   <nav id="unten">
     <button id="b-scan" hidden>Scannen</button>
     <button id="b-raeume">Räume</button>
     <button id="b-moebel">Möbel</button>
     <button id="b-liste">Umzugsliste</button>
+  </nav>
+  <nav id="wandnav" hidden>
+    <p id="wandname"></p>
+    <button id="b-wandlinks" aria-label="Wand links daneben"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+    <button id="b-wandrechts" aria-label="Wand rechts daneben"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+    <button id="b-wandmoebel">Möbel</button>
+    <button id="b-wandzu">Zurück</button>
   </nav>
   <nav id="bauen" hidden>
     <button id="b-tuer">+ Tür</button>
