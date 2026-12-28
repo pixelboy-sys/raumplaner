@@ -733,15 +733,16 @@ async function scanHolen(vonHand) {
   gescannt.fehlen = roh.rooms.length - gescannt.raeume.length
   wandModusAus()
   if (!gescannt.raeume.length) return melde('Im Scan waren zu wenige Wände. Versuch den Raum noch einmal.')
-  if (plan.beispiel || !plan.raeume.length) scanUebernehmen(true); else zeigeTafel('scan')
+  scanUebernehmen(plan.beispiel || !plan.raeume.length)
 }
 async function scanErledigt() { const roh = JSON.parse((await Filesystem.readFile(SCANDATEI)).data); roh.offen = false; await Filesystem.writeFile({ ...SCANDATEI, data: JSON.stringify(roh) }) }
+// Ein Scan kommt immer sofort in den Plan. gescannt bleibt gemerkt, damit „Nur diesen Scan behalten“ danach noch geht.
 function scanUebernehmen(ersetzen) {
-  const g = gescannt; gescannt = null
-  if (ersetzen) plan = leererPlan(); else { const [, z0, x1] = grenzen(), xs = g.raeume.flatMap(r => r.ecken.map(e => e[0])), zs = g.raeume.flatMap(r => r.ecken.map(e => e[1])), dx = x1 + 0.5 - Math.min(...xs), dz = z0 - Math.min(...zs); for (const r of g.raeume) r.ecken = r.ecken.map(([x, z]) => [x + dx, z + dz]); for (const o of Object.values(g.orte)) { o.x += dx; o.z += dz } }
+  const g = structuredClone(gescannt)
+  if (ersetzen) { plan = leererPlan(); gescannt = null } else { const [, z0, x1] = grenzen(), xs = g.raeume.flatMap(r => r.ecken.map(e => e[0])), zs = g.raeume.flatMap(r => r.ecken.map(e => e[1])), dx = x1 + 0.5 - Math.min(...xs), dz = z0 - Math.min(...zs); for (const r of g.raeume) r.ecken = r.ecken.map(([x, z]) => [x + dx, z + dz]); for (const o of Object.values(g.orte)) { o.x += dx; o.z += dz } }
   plan.raeume.push(...g.raeume); plan.moebel.push(...g.teile)
   for (const v of plan.varianten) Object.assign(v.steht, structuredClone(g.orte))
-  setzePlan(plan); zeigeTafel('raeume'); melde(g.raeume.length + (g.raeume.length === 1 ? ' Raum' : ' Räume') + ' übernommen.' + (g.fehlen ? ` ${g.fehlen} hatten zu wenige Wände und fehlen.` : ' Gib ihnen jetzt Namen.'))
+  setzePlan(plan); zeigeTafel('raeume'); melde(g.raeume.length + (g.raeume.length === 1 ? ' Raum' : ' Räume') + (ersetzen ? ' übernommen.' : ' dazugekommen, rechts neben den anderen.') + (g.fehlen ? ` ${g.fehlen} hatten zu wenige Wände und fehlen.` : ' Gib ihnen jetzt Namen.'))
   if (NATIV) scanErledigt().catch(e => melde('Der Scan ließ sich nicht abhaken: ' + e.message))
 }
 
@@ -769,7 +770,7 @@ const TAFELN = {
       (!s ? '<button class="haupt" data-t="hin" data-w="' + m.id + '" style="width:100%">Hinstellen</button>' : m.platz === 'wand' ? zahl('y', 'Unterkante über dem Boden cm', cm(s.y), 'min="0"') : `<div class="reihe"><button data-t="dreh" data-w="90">90° links</button><button data-t="dreh" data-w="-90">90° rechts</button></div><label>Drehung <span id="grad">${grad}</span>°<input type="range" id="f-r" data-f="r" min="0" max="359" value="${grad}"></label>`) +
       farbwahl(FARBEN, m.farbe) + `<div class="reihe">${s ? '<button data-t="ablage">In die Ablage</button>' : ''}<button data-t="doppelt">Duplizieren</button><button class="weg" data-t="loeschen">Löschen</button></div>`
   },
-  raeume: () => kopf('Räume') + plan.raeume.map(r => `<div class="zeile"><div><input id="n-${r.id}" data-raumname="${r.id}" aria-label="Name des Raums" value="${esc(r.name)}"><small>${flaeche(r.ecken).toFixed(1).replace('.', ',')} m²</small></div><button data-t="raum" data-w="${r.id}">Öffnen</button></div>`).join('') + `<div class="reihe"><button class="haupt" data-t="raumneu">Raum von Hand anlegen</button></div>` + (NATIV ? '<h3>Letzter Scan</h3><div class="reihe"><button data-t="scanholen">Noch einmal öffnen</button><button data-t="scanteilen">Als Datei teilen</button></div>' : '<p>Der Raumscan läuft nur in der App auf einem iPad oder iPhone mit Laserscanner.</p>'),
+  raeume: () => kopf('Räume') + (gescannt ? '<p>Der neue Scan liegt rechts neben den alten Räumen. Zum Verschieben den Raum öffnen und auf „Wände, Türen, Heizung“ tippen.</p><div class="reihe"><button data-t="scanneu">Nur diesen Scan behalten</button></div>' : '') + plan.raeume.map(r => `<div class="zeile"><div><input id="n-${r.id}" data-raumname="${r.id}" aria-label="Name des Raums" value="${esc(r.name)}"><small>${flaeche(r.ecken).toFixed(1).replace('.', ',')} m²</small></div><button data-t="raum" data-w="${r.id}">Öffnen</button></div>`).join('') + `<div class="reihe"><button class="haupt" data-t="raumneu">Raum von Hand anlegen</button></div>` + (NATIV ? '<h3>Letzter Scan</h3><div class="reihe"><button data-t="scanholen">Noch einmal einfügen</button><button data-t="scanteilen">Als Datei teilen</button></div>' : '<p>Der Raumscan läuft nur in der App auf einem iPad oder iPhone mit Laserscanner.</p>'),
   raum() { const r = raumVon(wahl.id); return kopf(r.name) + `<label>Name<input id="f-name" data-f="name" value="${esc(r.name)}"></label><div class="drei">${zahl('h', 'Raumhöhe cm', cm(r.h), 'min="100"')}</div><p>${flaeche(r.ecken).toFixed(1).replace('.', ',')} m² Fläche</p><div class="reihe"><button class="haupt" data-t="waende">Wände, Türen, Heizung</button><button data-t="naeher">Heranholen</button></div><div class="reihe"><button data-t="raumdreh" data-w="90">Raum 90° drehen</button><button class="weg" data-t="raumweg">Raum löschen</button></div><h3>Boden</h3>${farbwahl(BODEN, r.boden)}` },
   wand() {
     const r = raumVon(wandModus.raum), i = wandModus.wand, k = kanten(r)[i]
@@ -789,7 +790,6 @@ const TAFELN = {
     return kopf('Umzugsliste') + `<p>Von „${esc(a.name)}“ zu „${esc(b.name)}“</p>` + (Object.entries(gruppen).map(([g, l]) => `<h3>${esc(g)}</h3>` + l.map(m => `<div class="zeile"><div>${esc(m.name)}<small>${masse(m)}</small></div><button data-t="zeigen" data-w="${m.id}" ${b.steht[m.id] ? '' : 'disabled'}>Zeigen</button></div>`).join('')).join('') || '<p>Noch keine Unterschiede.</p>')
   },
   menue: () => kopf('Plan') + `<div class="reihe"><button data-t="teilen">${NATIV ? 'Plan teilen' : 'Plan kopieren'}</button></div><p>${NATIV ? 'Schickt den Plan als Datei, zum Beispiel per AirDrop vom iPad ans iPhone.' : 'Kopiert den Plan als Text. In der App kannst du ihn unten wieder einfügen.'}</p><h3>Plan öffnen</h3><label>Datei<input type="file" id="datei" accept=".json,application/json"></label><label style="margin-top:10px">Oder Text einfügen<textarea id="text"></textarea></label><div class="reihe"><button data-t="einfuegen">Text öffnen</button></div><h3>Neu anfangen</h3><p>Ersetzt den jetzigen Plan. Mit „Rückgängig“ kommst du zurück.</p><div class="reihe"><button data-t="leer">Leerer Plan</button><button data-t="beispiel">Beispiel-Wohnung</button></div>${version && `<p>Raumplaner ${esc(version)}</p>`}`,
-  scan: () => kopf('Scan übernehmen') + `<p>${gescannt.raeume.length === 1 ? 'Ein Raum' : gescannt.raeume.length + ' Räume'} und ${gescannt.teile.length} Möbel erkannt${gescannt.fehlen ? `, ${gescannt.fehlen} weitere hatten zu wenige Wände` : ''}: ${esc(gescannt.raeume.map(r => r.name).join(', '))}</p><p>„Plan ersetzen“ löscht den jetzigen Plan, „Rückgängig“ holt ihn zurück.</p><div class="reihe"><button class="haupt" data-t="scandazu">Zum Plan dazunehmen</button><button data-t="scanneu">Plan ersetzen</button></div>`,
 }
 function zeigeTafel(name) {
   const oben = name === tafel ? $('tafel').scrollTop : 0
@@ -802,7 +802,7 @@ function knoepfe() {
   $('bauen').hidden = !wandModus; $('unten').hidden = $('ansicht').hidden = !!wandModus
 }
 const TUN = {
-  zu() { if (tafel === 'scan') { gescannt = null; melde('Der Scan bleibt gespeichert. Du findest ihn unter „Räume“.') } if (wandModus) wandModus = { raum: wandModus.raum }; else wahl = null; zeigeTafel(null); zeigeWahl() },
+  zu() { gescannt = null; if (wandModus) wandModus = { raum: wandModus.raum }; else wahl = null; zeigeTafel(null); zeigeWahl() },
   neu: () => zeigeTafel('vorlagen'),
   vorlage(t) { const m = moebel(t); plan.moebel.push(m); if (plan.raeume.length) hinstellen(m); else { wahl = { art: 'moebel', id: m.id }; geaendert(); zeigeTafel('moebelstueck') } },
   hin: w => hinstellen(finde(w)),
@@ -833,7 +833,7 @@ const TUN = {
   einfuegen: () => oeffne($('text').value), leer: () => setzePlan(leererPlan()), beispiel: () => setzePlan(beispielPlan()),
   scanholen: () => scanHolen(true),
   async scanteilen() { try { await Share.share({ title: 'Raumscan', files: [(await Filesystem.getUri({ path: SCANDATEI.path, directory: SCANDATEI.directory })).uri] }) } catch (e) { if (!/cancel/i.test(e.message)) melde('Teilen hat nicht geklappt: ' + e.message) } },
-  scandazu: () => scanUebernehmen(false), scanneu: () => scanUebernehmen(true),
+  scanneu: () => scanUebernehmen(true),
 }
 function oeffne(text) { let p; try { p = pruefe(JSON.parse(text)) } catch { return melde('Das ist kein Raumplaner-Plan.') } setzePlan(p); melde('Plan geöffnet.') }
 $('tafel').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) TUN[b.dataset.t](b.dataset.w) })
@@ -865,7 +865,7 @@ stand = JSON.stringify(plan)
 farbenLesen(); groesse(); baue(); kameraAufAlles(); schleife()
 if (NATIV) {
   RoomScan.isSupported().then(r => { $('b-scan').hidden = !r.supported; version = r.version })
-  RoomScan.addListener('scanFertig', () => scanHolen()); scanHolen()
+  RoomScan.addListener('scanFertig', () => { RoomScan.resetZoom(); scanHolen() }); scanHolen()
   visualViewport.addEventListener('resize', () => { if (visualViewport.scale > 1.01) RoomScan.resetZoom() }) // nach einem Doppeltipp zurück auf normale Größe
 }
 $('bild').addEventListener('webglcontextrestored', baue)
