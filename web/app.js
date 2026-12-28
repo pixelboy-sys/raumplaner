@@ -309,7 +309,7 @@ function baueRaum(raum) {
 function baue() {
   welt.traverse(o => o.geometry?.dispose()); welt.clear(); waende.length = 0; boeden = []; koerper.clear()
   plan.raeume.forEach(baueRaum)
-  for (const m of plan.moebel) if (steht()[m.id]) { const g = baueMoebel(m); g.traverse(o => { o.userData.moebel = m.id }); welt.add(g); koerper.set(m.id, g); setzeKoerper(m) }
+  for (const m of plan.moebel) if (steht()[m.id]) stelleKoerper(m)
   // Schneidematte mit 1-Meter-Raster
   const [x0, z0, x1, z1] = grenzen(), r = 4, a = Math.floor(x0) - r, b = Math.ceil(x1) + r, c = Math.floor(z0) - r, e = Math.ceil(z1) + r, p = []
   for (let x = a; x <= b; x++) p.push(x, 0, c, x, 0, e)
@@ -320,6 +320,10 @@ function baue() {
   sonne.position.set(mx - g * 0.7, g * 1.9, mz + g * 0.9); sonne.target.position.set(mx, 0, mz)
   Object.assign(sonne.shadow.camera, { left: -g, right: g, top: g, bottom: -g, near: 0.1, far: g * 5 }); sonne.shadow.camera.updateProjectionMatrix()
   zeigeWahl()
+}
+function stelleKoerper(m) { // baut ein Möbel neu und ersetzt das bisherige
+  const alt = koerper.get(m.id); if (alt) { alt.traverse(o => o.geometry?.dispose()); welt.remove(alt) }
+  const g = baueMoebel(m); g.traverse(o => { o.userData.moebel = m.id }); welt.add(g); koerper.set(m.id, g); setzeKoerper(m)
 }
 function setzeKoerper(m) { const s = steht()[m.id], g = koerper.get(m.id); g.position.set(s.x, s.y + 0.006, s.z); g.rotation.y = s.r }
 function grenzen() { const e = plan.raeume.flatMap(r => r.ecken); return e.length ? [Math.min(...e.map(p => p[0])), Math.min(...e.map(p => p[1])), Math.max(...e.map(p => p[0])), Math.max(...e.map(p => p[1]))] : [0, 0, 5, 4] }
@@ -339,10 +343,21 @@ function zeigeWahl() {
     const u = umriss({ w: m.w + 0.02, d: m.d + 0.02 }, s), p = []
     for (let i = 0; i < 4; i++) { const a = u[i], b = u[(i + 1) % 4], y0 = s.y + 0.01, y1 = s.y + m.h + 0.01; p.push(a[0], y0, a[1], b[0], y0, b[1], a[0], y1, a[1], b[0], y1, b[1], a[0], y0, a[1], a[0], y1, a[1]) }
     linie(p, schlecht ? '#ff4433' : '#ffd21f')
+    if (an && tafel === 'moebelstueck') zeigeAnker(m, s)
     if (an) abstaende(m, s, schild, linie)
   }
   if (wahl?.art === 'raum') { const r = raumVon(wahl.id); linie(kanten(r).flatMap(k => [k.x, 0.03, k.z, k.x + k.dx * k.l, 0.03, k.z + k.dz * k.l]), '#ffd21f') }
   neuMalen()
+}
+// Gelbe Fläche an der Kante, die beim Ändern der Größe stehen bleibt
+function zeigeAnker(m, s) {
+  const g = new THREE.Group(); g.position.set(s.x, s.y, s.z); g.rotation.y = s.r; extra.add(g)
+  const platte = (b, h, x, y, z, dreh) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(b, h), new THREE.MeshBasicMaterial({ color: '#ffd21f', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthTest: false })); p.renderOrder = 8; p.position.set(x, y, z); p.rotation.set(...dreh); g.add(p) }
+  const w = ankerSeite(m, 'w'), d = ankerSeite(m, 'd'), h = ankerSeite(m, 'h')
+  const leiste = (b, t, x, z) => { platte(b, t, x, m.h + 0.012, z, [Math.PI / 2, 0, 0]) } // dazu ein Streifen oben, damit man es auch von oben sieht
+  if (w) { platte(m.d, m.h, w * (m.w / 2 + 0.008), m.h / 2, 0, [0, Math.PI / 2, 0]); leiste(0.05, m.d, w * (m.w / 2 - 0.025), 0) }
+  if (d && m.platz !== 'wand') { platte(m.w, m.h, 0, m.h / 2, d * (m.d / 2 + 0.008), [0, 0, 0]); leiste(m.w, 0.05, 0, d * (m.d / 2 - 0.025)) }
+  if (h && m.platz === 'wand') platte(m.w, m.d, 0, h < 0 ? -0.008 : m.h + 0.008, 0, [Math.PI / 2, 0, 0])
 }
 function abstaende(m, s, schild, linie) {
   const raum = raumBei(s.x, s.z); if (!raum) return
@@ -493,7 +508,7 @@ function loslassen(e) {
   const z = zug; zug = null; geste = null // nach zwei Fingern bewirkt der übrige Finger nichts mehr
   if (!z) return knoepfe()
   if (e.type === 'pointercancel') { if (z.bewegt && z.art !== 'blick') { plan = JSON.parse(stand); baue() } return }
-  if (z.bewegt) { if (z.art === 'blick') return knoepfe(); geaendert(!z.mid); if (tafel && (z.mid || wandModus)) zeigeTafel(tafel); return }
+  if (z.bewegt) { if (z.art === 'blick') { if (tafel === 'moebelstueck') zeigeWahl(); return knoepfe() } geaendert(!z.mid); if (tafel && (z.mid || wandModus)) zeigeTafel(tafel); return }
   if (wandModus) return tippeWand(z)
   if (z.mid) { wahl = { art: 'moebel', id: z.mid }; zeigeTafel('moebelstueck'); const s = steht()[z.mid]; insBild(s.x, s.z) } else if (z.raumId) { wahl = { art: 'raum', id: z.raumId }; zeigeTafel('raum') } else { wahl = null; zeigeTafel(null) }
   zeigeWahl()
@@ -517,6 +532,33 @@ function zieheAnWand(m, s) {
   if (n.k !== zug.wand) { zug.wand = n.k; zug.dt = 0 }
   anWand(m, s, n.k, n.t + zug.dt, n.y + zug.dy)
 }
+// ---------- Größe ändern mit Ankerpunkt ----------
+// anker: welche Kante stehen bleibt, je Maß -1, 0 (Mitte) oder 1. Links und rechts gelten so, wie man das Möbel gerade sieht.
+const anker = { w: -1, d: -1, h: -1 }
+function ankerSeite(m, f) { // dieselbe Kante aus Sicht des Möbels
+  if (f === 'd' && m.platz === 'wand') return -1 // hängt mit der Rückseite an der Wand
+  if (f === 'h' && m.platz !== 'wand') return -1 // steht auf
+  if (f !== 'w') return anker[f]
+  const a = achsen(steht()[m.id]?.r ?? 0), vorn = a.xx * Math.cos(blick.dreh) - a.xz * Math.sin(blick.dreh)
+  return vorn < 0 ? -anker.w : anker.w
+}
+let massStart = null // Stand vor dem Schieben, damit der Regler hin und zurück genau rechnet
+function setzeMass(m, f, wert) {
+  massStart ??= structuredClone({ mass: { w: m.w, d: m.d, h: m.h }, steht: plan.varianten.map(v => v.steht) })
+  const seite = ankerSeite(m, f), alt = { ...m, ...massStart.mass }, mehr = wert - alt[f]
+  Object.assign(m, massStart.mass, { [f]: wert })
+  plan.varianten.forEach((v, i) => {
+    v.steht = structuredClone(massStart.steht[i]); const s = v.steht[m.id]; if (!s) return
+    if (f === 'h') {
+      for (const n of plan.moebel) { const o = v.steht[n.id]; if (o && m.platz === 'boden' && n.platz === 'oben' && Math.abs(o.y - alt.h) < 0.03 && drin(umriss(alt, s), o.x, o.z)) o.y = wert }
+      if (m.platz === 'wand') s.y = klemm(s.y - mehr * (seite + 1) / 2, 0, Math.max(0, (raumBei(s.x, s.z)?.h ?? 9) - wert))
+      return
+    }
+    const a = achsen(s.r), [x, z] = f === 'w' ? [a.xx, a.xz] : [a.zx, a.zz]
+    s.x -= x * seite * mehr / 2; s.z -= z * seite * mehr / 2
+  })
+}
+
 function dreheMoebel(m, r) { const s = steht()[m.id], mit = ladung(m, s); s.r = r; tragen(s, mit); setzeKoerper(m); zeigeWahl() }
 
 // ---------- Räume und Wände bearbeiten ----------
@@ -754,6 +796,18 @@ const kopf = t => `<div class="kopf"><h2>${esc(t)}</h2><button data-t="zu" aria-
 const zahl = (feld, name, wert, zusatz = '') => `<label>${name}<input id="f-${feld}" data-f="${feld}" type="number" inputmode="decimal" value="${wert}" ${zusatz}></label>`
 const farbwahl = (liste, akt) => `<div class="farben">${liste.map(f => `<button data-t="farbe" data-w="${f}" class="${f === akt ? 'an' : ''}" aria-label="Farbe ${f}"><i style="background:${f}"></i></button>`).join('')}</div>`
 
+// Eine Zeile je Maß: Ausrichtung wie bei Text, Zahl und Schieberegler
+const ANKER = {
+  w: ['Breite', ['Linke Kante bleibt', 'Mitte bleibt', 'Rechte Kante bleibt'], ['M4 3v18M8 8h12M8 16h7', 'M12 3v18M5 8h14M8 16h8', 'M20 3v18M4 8h12M9 16h7'], 300],
+  d: ['Tiefe', ['Hintere Kante bleibt', 'Mitte bleibt', 'Vordere Kante bleibt'], ['M3 4h18M8 8v12M16 8v7', 'M3 12h18M8 5v14M16 8v8', 'M3 20h18M8 4v12M16 9v7'], 250],
+  h: ['Höhe', ['Oberkante bleibt', 'Mitte bleibt', 'Unterkante bleibt'], ['M3 4h18M8 8v12M16 8v7', 'M3 12h18M8 5v14M16 8v8', 'M3 20h18M8 4v12M16 9v7'], 260],
+}
+function massZeile(m, f) {
+  const [name, texte, bilder, bis] = ANKER[f], wert = cm(m[f]), fest = (f === 'h') !== (m.platz === 'wand') && f !== 'w'
+  const seiten = f === 'h' ? [1, 0, -1] : [-1, 0, 1]
+  return `<div class="mass-zeile"><b>${name}</b>${fest ? '' : `<span class="wahl">${seiten.map((w, i) => `<button data-t="anker" data-w="${f}${w}" class="${anker[f] === w ? 'an' : ''}" aria-label="${texte[i]}"><svg viewBox="0 0 24 24"><path d="${bilder[i]}"/></svg></button>`).join('')}</span>`}<input id="f-${f}" data-f="${f}" type="number" inputmode="decimal" min="1" value="${wert}" aria-label="${name} in Zentimetern"><i>cm</i><input type="range" id="s-${f}" data-s="${f}" min="1" max="${Math.max(bis, Math.ceil(wert * 1.5))}" value="${wert}" aria-label="${name} nach Gefühl"></div>`
+}
+
 const TAFELN = {
   moebel() {
     const orte = new Map([['', []], ...plan.raeume.map(r => [r.id, []]), ['draussen', []]])
@@ -765,7 +819,7 @@ const TAFELN = {
   vorlagen: () => kopf('Was ist es?') + '<p>Maße, Name und Farbe änderst du im nächsten Schritt.</p>' + Object.entries(PLATZ).map(([p, n]) => `<h3>${{ boden: 'Steht auf dem Boden', wand: 'Hängt an der Wand', oben: 'Steht auf einem Möbel' }[p]}</h3><div class="vorlagen">${Object.entries(T).filter(([, v]) => v[5] === p).map(([k, v]) => `<button data-t="vorlage" data-w="${k}">${v[0]}<small>${cm(v[1])} × ${cm(v[2])} × ${cm(v[3])} cm</small></button>`).join('')}</div>`).join(''),
   moebelstueck() {
     const m = finde(wahl.id), s = steht()[m.id], grad = s && Math.round(((s.r * 180 / Math.PI) % 360 + 360) % 360)
-    return kopf(m.name) + (s ? warnungen(m, s).map(w => `<p class="warnung">${esc(w)}</p>`).join('') : '') + `<label>Name<input id="f-name" data-f="name" value="${esc(m.name)}"></label><div class="drei">${zahl('w', 'Breite cm', cm(m.w), 'min="1"')}${zahl('d', 'Tiefe cm', cm(m.d), 'min="1"')}${zahl('h', 'Höhe cm', cm(m.h), 'min="1"')}</div>` +
+    return kopf(m.name) + (s ? warnungen(m, s).map(w => `<p class="warnung">${esc(w)}</p>`).join('') : '') + `<label>Name<input id="f-name" data-f="name" value="${esc(m.name)}"></label>${massZeile(m, 'w')}${massZeile(m, 'd')}${massZeile(m, 'h')}${s ? '<p>Die gelbe Kante bleibt stehen.</p>' : ''}` +
       `<div class="wahl">${Object.entries(PLATZ).map(([k, n]) => `<button data-t="platz" data-w="${k}" class="${m.platz === k ? 'an' : ''}">${n}</button>`).join('')}</div>` +
       (!s ? '<button class="haupt" data-t="hin" data-w="' + m.id + '" style="width:100%">Hinstellen</button>' : m.platz === 'wand' ? zahl('y', 'Unterkante über dem Boden cm', cm(s.y), 'min="0"') : `<div class="reihe"><button data-t="dreh" data-w="90">90° links</button><button data-t="dreh" data-w="-90">90° rechts</button></div><label>Drehung <span id="grad">${grad}</span>°<input type="range" id="f-r" data-f="r" min="0" max="359" value="${grad}"></label>`) +
       farbwahl(FARBEN, m.farbe) + `<div class="reihe">${s ? '<button data-t="ablage">In die Ablage</button>' : ''}<button data-t="doppelt">Duplizieren</button><button class="weg" data-t="loeschen">Löschen</button></div>`
@@ -808,6 +862,7 @@ const TUN = {
   hin: w => hinstellen(finde(w)),
   zeigen(w) { const s = steht()[w]; wahl = { art: 'moebel', id: w }; zeigeTafel('moebelstueck'); insBild(s.x, s.z); zeigeWahl() },
   platz(p) { const m = finde(wahl.id), s = steht()[m.id]; m.platz = p; if (s) { if (p === 'wand') { const n = naechsteWand(s.x, s.z, kanten(raumBei(s.x, s.z) ?? plan.raeume[0])); anWand(m, s, n.k, n.t, 1.2) } else s.y = p === 'oben' ? ablageHoehe(m, s) : 0 } geaendert(); zeigeTafel(tafel) },
+  anker(a) { anker[a[0]] = +a.slice(1); zeigeTafel(tafel); zeigeWahl() },
   dreh(g) { const m = finde(wahl.id), s = steht()[m.id]; dreheMoebel(m, s.r + g * Math.PI / 180); einrasten(m, s); geaendert(); zeigeTafel(tafel) },
   farbe(f) { if (tafel === 'raum') raumVon(wahl.id).boden = f; else finde(wahl.id).farbe = f; geaendert(); zeigeTafel(tafel) },
   ablage() { delete steht()[wahl.id]; wahl = null; geaendert(); zeigeTafel('moebel') },
@@ -837,12 +892,16 @@ const TUN = {
 }
 function oeffne(text) { let p; try { p = pruefe(JSON.parse(text)) } catch { return melde('Das ist kein Raumplaner-Plan.') } setzePlan(p); melde('Plan geöffnet.') }
 $('tafel').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) TUN[b.dataset.t](b.dataset.w) })
-$('tafel').addEventListener('input', e => { if (e.target.dataset.f === 'r') { $('grad').textContent = e.target.value; dreheMoebel(finde(wahl.id), e.target.value * Math.PI / 180) } })
+$('tafel').addEventListener('input', e => { if (e.target.dataset.f === 'r') { $('grad').textContent = e.target.value; dreheMoebel(finde(wahl.id), e.target.value * Math.PI / 180) }
+  const f = e.target.dataset.s
+  if (f) { const m = finde(wahl.id); setzeMass(m, f, e.target.value / 100); $('f-' + f).value = e.target.value; if (steht()[m.id]) { stelleKoerper(m); for (const n of plan.moebel) if (n.platz === 'oben' && steht()[n.id]) setzeKoerper(n); zeigeWahl() } }
+})
 $('tafel').addEventListener('change', async e => {
   const el = e.target, f = el.dataset.f, w = el.valueAsNumber / 100
   if (el.id === 'datei') return oeffne(await el.files[0].text())
   if (el.dataset.raumname) { raumVon(el.dataset.raumname).name = el.value.trim() || 'Raum'; return geaendert() }
   if (el.dataset.variante) { plan.varianten[el.dataset.variante].name = el.value.trim() || 'Variante'; return geaendert(false) }
+  if (el.dataset.s) { massStart = null; geaendert(); return zeigeTafel(tafel) }
   if (!f) return
   const ziel = tafel === 'raum' ? raumVon(wahl.id) : tafel === 'moebelstueck' ? finde(wahl.id) : null
   if (f === 'name') ziel.name = el.value.trim() || ziel.name
@@ -851,7 +910,8 @@ $('tafel').addEventListener('change', async e => {
   else if (f === 'laenge') geht(wandLaenge(raumVon(wandModus.raum), wandModus.wand, w))
   else if (f.startsWith('o-')) { const r = raumVon(wandModus.raum), o = uebernimm(r, wandModus.luecke), l = kanten(r)[o.wand].l, rand = f === 'o-rand' ? w : o.bei - o.w / 2; if (f !== 'o-rand') o[f.slice(2)] = w; o.w = Math.min(o.w, l); o.bei = klemm(rand + o.w / 2, o.w / 2, l - o.w / 2) }
   else if (f === 'y') { const s = steht()[wahl.id]; s.y = klemm(w, 0, Math.max(0, (raumBei(s.x, s.z)?.h ?? 9) - ziel.h)) }
-  else if (f !== 'r') { ziel[f] = w; if (tafel === 'moebelstueck') for (const v of plan.varianten) { const s = v.steht[ziel.id]; if (s && ziel.platz === 'wand') { const n = naechsteWand(s.x, s.z, plan.raeume.flatMap(kanten)); anWand(ziel, s, n.k, n.t, s.y) } } if (tafel === 'moebelstueck' && steht()[ziel.id] && ziel.platz !== 'wand') einrasten(ziel, steht()[ziel.id]) }
+  else if (tafel === 'moebelstueck' && f !== 'r') { setzeMass(ziel, f, w); massStart = null }
+  else if (f !== 'r') ziel[f] = w
   geaendert(); zeigeTafel(tafel)
 })
 const klick = (k, f) => $(k).addEventListener('click', f)

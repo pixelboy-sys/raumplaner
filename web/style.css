@@ -54,6 +54,13 @@ textarea{min-height:90px}
 .wahl{display:flex;background:var(--feld);border-radius:10px;padding:3px;margin:10px 0}
 .wahl button{flex:1;font-size:15px;padding:6px;min-height:44px;background:none!important}
 .wahl button.an{background:var(--papier)!important;box-shadow:0 1px 3px #0004}
+.mass-zeile{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;margin-top:12px}
+.mass-zeile b{flex:1}
+.mass-zeile .wahl{margin:0}
+.mass-zeile .wahl button{width:44px;padding:0}
+.mass-zeile i{font-style:normal;color:var(--leise);font-size:14px}
+.mass-zeile input[type=number]{width:74px;margin:0;text-align:right}
+.mass-zeile input[type=range]{margin:0;background:none}
 .farben{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
 .farben button{min-height:44px;width:44px;padding:0;background:none!important;display:grid;place-items:center}
 .farben i{width:32px;height:32px;border-radius:50%;border:1px solid #0004}
