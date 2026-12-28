@@ -11,20 +11,38 @@ class MainViewController: CAPBridgeViewController {
     }
 }
 
-/// Brücke zur Web-App: RoomScan.isSupported() und RoomScan.scan()
+/// Brücke zur Web-App. Der Scan landet in Documents/scan.json und wird nach jedem Raum gesichert.
+/// So bleibt er erhalten, auch wenn iOS die Web-Ansicht während eines langen Scans aus dem Speicher wirft.
+/// Das Ereignis „scanFertig“ sagt der Web-App nur, dass sie die Datei lesen soll.
 @objc(RoomScanPlugin)
 class RoomScanPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "RoomScanPlugin"
     let jsName = "RoomScan"
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "isSupported", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "scan", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "scan", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "resetZoom", returnType: CAPPluginReturnPromise)
     ]
 
     @objc func isSupported(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            call.resolve(["supported": RoomCaptureSession.isSupported])
+            let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+            call.resolve(["supported": RoomCaptureSession.isSupported, "version": version])
         }
+    }
+
+    @objc func resetZoom(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { [weak self] in
+            self?.bridge?.webView?.scrollView.setZoomScale(1, animated: false)
+            call.resolve()
+        }
+    }
+
+    static let datei = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("scan.json")
+
+    static func sichere(_ raeume: [CapturedRoom]) throws {
+        let daten = try JSONSerialization.data(withJSONObject: ["offen": true, "rooms": raeume.map(alsDaten)] as [String: Any])
+        try daten.write(to: datei, options: .atomic)
     }
 
     @objc func scan(_ call: CAPPluginCall) {
@@ -45,10 +63,8 @@ class RoomScanPlugin: CAPPlugin, CAPBridgedPlugin {
                     }
                     let scanner = RoomScanViewController()
                     scanner.modalPresentationStyle = .fullScreen
-                    scanner.fertig = { raeume in
-                        call.resolve(["rooms": raeume.map(RoomScanPlugin.alsDaten)])
-                    }
-                    start.present(scanner, animated: true)
+                    scanner.fertig = { self?.notifyListeners("scanFertig", data: [:]) }
+                    start.present(scanner, animated: true) { call.resolve() }
                 }
             }
         }
@@ -72,15 +88,18 @@ class RoomScanPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private static func flaeche(_ teil: CapturedRoom.Surface) -> [String: Any] {
         var daten = grund(teil.dimensions, teil.transform)
-        daten["corners"] = teil.polygonCorners.map { [Double($0.x), Double($0.y), Double($0.z)] }
+        daten["corners"] = teil.polygonCorners.map { [zahl($0.x), zahl($0.y), zahl($0.z)] }
         return daten
     }
 
     private static func grund(_ mass: simd_float3, _ lage: simd_float4x4) -> [String: Any] {
         let c = lage.columns
-        let matrix: [Double] = [c.0, c.1, c.2, c.3].flatMap { [Double($0.x), Double($0.y), Double($0.z), Double($0.w)] }
-        return ["w": Double(mass.x), "h": Double(mass.y), "d": Double(mass.z), "m": matrix]
+        let matrix: [Double] = [c.0, c.1, c.2, c.3].flatMap { [zahl($0.x), zahl($0.y), zahl($0.z), zahl($0.w)] }
+        return ["w": zahl(mass.x), "h": zahl(mass.y), "d": zahl(mass.z), "m": matrix]
     }
+
+    // JSON kennt kein „unendlich“ und kein „keine Zahl“
+    private static func zahl(_ wert: Float) -> Double { wert.isFinite ? Double(wert) : 0 }
 
     private static func typ(_ art: CapturedRoom.Object.Category) -> String {
         switch art {
@@ -106,7 +125,7 @@ class RoomScanPlugin: CAPPlugin, CAPBridgedPlugin {
 /// Vollbild-Scan. Alle Räume laufen in derselben AR-Sitzung, dadurch liegen sie hinterher richtig zueinander.
 @objc(RoomScanViewController)
 class RoomScanViewController: UIViewController, RoomCaptureViewDelegate {
-    var fertig: (([CapturedRoom]) -> Void)?
+    var fertig: (() -> Void)?
 
     private enum Zustand { case scannt, rechnet, geprueft }
     private var zustand = Zustand.scannt
@@ -211,34 +230,31 @@ class RoomScanViewController: UIViewController, RoomCaptureViewDelegate {
         starte()
     }
 
-    @objc private func tippEnde() { schliesse(mit: raeume) }
+    @objc private func tippEnde() { schliesse() }
 
     @objc private func tippAbbrechen() {
-        guard !raeume.isEmpty else { return schliesse(mit: []) }
+        guard !raeume.isEmpty else { return schliesse() }
         let frage = UIAlertController(title: "Scan beenden?", message: "Fertige Räume kannst du behalten.", preferredStyle: .alert)
-        frage.addAction(UIAlertAction(title: "Fertige Räume behalten", style: .default) { [weak self] _ in
-            guard let self else { return }
-            self.schliesse(mit: self.raeume)
+        frage.addAction(UIAlertAction(title: "Fertige Räume behalten", style: .default) { [weak self] _ in self?.schliesse() })
+        frage.addAction(UIAlertAction(title: "Alles verwerfen", style: .destructive) { [weak self] _ in
+            try? FileManager.default.removeItem(at: RoomScanPlugin.datei)
+            self?.schliesse()
         })
-        frage.addAction(UIAlertAction(title: "Alles verwerfen", style: .destructive) { [weak self] _ in self?.schliesse(mit: []) })
         frage.addAction(UIAlertAction(title: "Weiter scannen", style: .cancel))
         present(frage, animated: true)
     }
 
-    private func schliesse(mit ergebnis: [CapturedRoom]) {
+    private func schliesse() {
         ansicht.delegate = nil
         ansicht.captureSession.stop()
         UIApplication.shared.isIdleTimerDisabled = false
-        dismiss(animated: true) { [fertig] in fertig?(ergebnis) }
+        dismiss(animated: true) { [fertig] in fertig?() }
     }
 
     private func zeigeFehler(_ fehler: Error) {
         let meldung = UIAlertController(title: "Dieser Raum hat nicht geklappt", message: fehler.localizedDescription, preferredStyle: .alert)
         meldung.addAction(UIAlertAction(title: "Raum neu scannen", style: .default) { [weak self] _ in self?.starte() })
-        meldung.addAction(UIAlertAction(title: "Scan beenden", style: .cancel) { [weak self] _ in
-            guard let self else { return }
-            self.schliesse(mit: self.raeume)
-        })
+        meldung.addAction(UIAlertAction(title: "Scan beenden", style: .cancel) { [weak self] _ in self?.schliesse() })
         present(meldung, animated: true)
     }
 
@@ -256,6 +272,10 @@ class RoomScanViewController: UIViewController, RoomCaptureViewDelegate {
         DispatchQueue.main.async {
             if let error { return self.zeigeFehler(error) }
             self.raeume.append(processedResult)
+            do { try RoomScanPlugin.sichere(self.raeume) } catch {
+                self.raeume.removeLast()
+                return self.zeigeFehler(error)
+            }
             self.setze(.geprueft)
         }
     }
