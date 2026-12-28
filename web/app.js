@@ -37,6 +37,10 @@ const T = {
   industrieregal: ['Industrieregal', 1.2, 0.35, 1.75, '#4a3024', 'boden'], kombischrank: ['Schrank mit Fächern', 1.05, 0.4, 1.75, '#b9793f', 'boden'],
   halbschrank: ['Halbhoher Schrank', 0.95, 0.4, 1.1, '#b9793f', 'boden'], lowboard: ['Fernsehschrank', 1.6, 0.45, 0.45, '#b9793f', 'boden'],
   rollwagen: ['Werkstattwagen', 0.7, 0.35, 0.78, '#23262a', 'boden'], katzenklo: ['Katzenklo', 0.42, 0.56, 0.44, '#e4e6e6', 'boden'],
+  wuerfelregal: ['Würfelregal', 1.47, 0.39, 0.77, '#f1f0ec', 'boden'], nachttisch2: ['Nachttisch mit Füßen', 0.46, 0.38, 0.68, '#f1f0ec', 'boden'],
+  drehstuhl: ['Drehstuhl mit runder Lehne', 0.6, 0.58, 0.82, '#3b3d40', 'boden'], sitzsack: ['Sitzsack', 0.95, 0.95, 0.95, '#dccfae', 'boden'],
+  spiegelschrank: ['Kleiderschrank mit Spiegel und Schubladen', 1.2, 0.5, 1.8, '#f1f0ec', 'boden'], rahmenschrank: ['Kleiderschrank mit Rahmentüren', 1.17, 0.5, 1.74, '#f1f0ec', 'boden'],
+  egitarre: ['E-Gitarre', 0.33, 0.1, 1.0, '#4b5058', 'wand'], agitarre: ['Akustikgitarre', 0.4, 0.15, 1.04, '#d07a2a', 'wand'],
   haengeregal: ['Hängeregal mit Winkeln', 0.6, 0.2, 0.26, '#3b2a22', 'wand'], katzenhoehle: ['Katzenhöhle', 0.42, 0.34, 0.4, '#54575d', 'wand'],
   katzenbruecke: ['Katzenbrücke', 0.95, 0.28, 0.42, '#54575d', 'wand'], katzenstufe: ['Katzenstufe', 0.42, 0.28, 0.12, '#54575d', 'wand'],
   katzendoppel: ['Doppelstufe mit Säule', 0.65, 0.28, 0.42, '#54575d', 'wand'], katzenschale: ['Katzenmulde', 0.52, 0.32, 0.18, '#54575d', 'wand'],
@@ -47,12 +51,12 @@ const T = {
   fernseher: ['Fernseher', 1.23, 0.25, 0.76, '#1f2326', 'oben'], monitor: ['Monitor', 0.61, 0.2, 0.48, '#1f2326', 'oben'],
 }
 const GRUPPEN = {
-  'Wohnen und Schlafen': ['bett', 'nachttisch', 'schrank', 'kombischrank', 'halbschrank', 'lowboard', 'kommode', 'regal', 'industrieregal', 'kleiderstange', 'sofa', 'ecksofa', 'sessel', 'teppich', 'lampe', 'pflanze'],
-  'Tische und Stühle': ['tisch', 'rundtisch', 'stuhl', 'schreibtisch', 'pctisch', 'buerostuhl', 'chefsessel'],
+  'Wohnen und Schlafen': ['bett', 'nachttisch', 'nachttisch2', 'schrank', 'spiegelschrank', 'rahmenschrank', 'kombischrank', 'halbschrank', 'lowboard', 'kommode', 'regal', 'wuerfelregal', 'industrieregal', 'kleiderstange', 'sofa', 'ecksofa', 'sessel', 'sitzsack', 'teppich', 'lampe', 'pflanze'],
+  'Tische und Stühle': ['tisch', 'rundtisch', 'stuhl', 'schreibtisch', 'pctisch', 'buerostuhl', 'drehstuhl', 'chefsessel'],
   'Küche und Bad': ['kuehlschrank', 'herd', 'spuele', 'waschmaschine', 'toilette', 'wanne', 'waeschestaender'],
   'Katzen': ['kratzbaum', 'katzenhoehle', 'katzenbruecke', 'katzenstufe', 'katzendoppel', 'katzenschale', 'kratzbrett', 'katzenklo'],
   'Sport, Werkstatt, Sonstiges': ['squatrack', 'hantelbank', 'hantelstaender', 'rollwagen', 'kasten'],
-  'Hängt an der Wand': ['wandregal', 'haengeregal', 'haengeschrank', 'bild', 'spiegel', 'fernseherwand'],
+  'Hängt an der Wand': ['wandregal', 'haengeregal', 'haengeschrank', 'bild', 'spiegel', 'fernseherwand', 'egitarre', 'agitarre'],
   'Steht auf einem Möbel': ['fernseher', 'monitor'],
 }
 // Einstellungen einzelner Möbel: Schlüssel, Überschrift, Auswahl. Der erste Wert ist der Standard.
@@ -60,6 +64,8 @@ const JANEIN = [['ja', 'Ja'], ['nein', 'Nein']], SEITE = [['links', 'Links'], ['
 const OPTIONEN = {
   ecksofa: [['seite', 'Lange Seite, von vorne gesehen', SEITE]],
   pctisch: [['form', 'Tischform', [['gerade', 'Gerade'], ['links', 'Ecke links'], ['rechts', 'Ecke rechts']]], ['gestell', 'Gestell', [['sockel', 'Zwei Standfüße'], ['beine', 'Vier Beine']]], ['schirm', 'Bildschirme', [['breit', 'Ultrabreit'], ['1', '1'], ['2', '2'], ['3', '3'], ['tv', 'Fernseher'], ['0', 'Keine']]], ['lage', 'Bildschirme stehen', [['links', 'Links'], ['mitte', 'Mitte'], ['rechts', 'Rechts']]], ['rechner', 'Rechner', [['oben', 'Auf dem Tisch'], ['unten', 'Darunter'], ['nein', 'Keiner']]], ['seite', 'Rechner steht', [['rechts', 'Rechts'], ['links', 'Links']]], ['mikro', 'Mikrofonarm', JANEIN], ['boxen', 'Lautsprecher', [['nein', 'Nein'], ['ja', 'Ja']]]],
+  fernseherwand: [['halterung', 'Halterung, von vorne gesehen', [['gerade', 'Gerade'], ['geneigt', 'Nach unten geneigt'], ['links', 'Nach links gedreht'], ['rechts', 'Nach rechts gedreht']]]],
+  wuerfelregal: [['boxen', 'Boxen in den Fächern', JANEIN]], sitzsack: [['kissen', 'Kissen obendrauf', JANEIN]],
   spiegel: [['form', 'Form', [['eckig', 'Eckig'], ['rund', 'Rund']]]],
   kombischrank: [['seite', 'Tür, von vorne gesehen', [['rechts', 'Rechts'], ['links', 'Links']]]], halbschrank: [['seite', 'Tür, von vorne gesehen', SEITE]],
   rollwagen: [['seite', 'Griff, von vorne gesehen', SEITE]], katzenklo: [['haube', 'Haube', JANEIN]],
@@ -322,6 +328,54 @@ function baueMoebel(moebelstueck) {
   const faecher = (x0, x1, y0, n) => { q(0.018, h - 0.02, d - 0.01, x0, 0, -0.005, f); q(0.018, h - 0.02, d - 0.01, x1, 0, -0.005, f); for (let i = 0; i <= n; i++) if (i || y0 > 0.1) q(x1 - x0, 0.018, d - 0.02, (x0 + x1) / 2, y0 + (h - 0.02 - y0) * i / (n + 1), -0.01, f) }
   const l0 = stoff('#' + new THREE.Color(farbe).multiplyScalar(1.12).getHexString())
   switch (typ) {
+    case 'wuerfelregal': {
+      const sp = Math.max(1, Math.round(w / 0.36)), ze = Math.max(1, Math.round(h / 0.38)), b = 0.04, bw = (w - 2 * b) / sp, bh = (h - 2 * b) / ze
+      for (const x of [-1, 1]) q(b, h, d, x * (w - b) / 2, 0, 0, f); for (const y of [0, h - b]) q(w - 2 * b, b, d, 0, y, 0, f)
+      for (let i = 1; i < sp; i++) q(0.016, h - 2 * b, d - 0.004, -w / 2 + b + bw * i, b, 0, f); for (let j = 1; j < ze; j++) q(w - 2 * b, 0.016, d - 0.004, 0, b + bh * j - 0.008, 0, f)
+      if (opt.boxen === 'ja') for (let i = 0; i < sp; i++) for (let j = 0; j < ze; j++) if ((i + j * 3) % 4 === 1 || (i + j) % 4 === 3) q(bw - 0.035, bh * 0.9, d - 0.04, -w / 2 + b + bw * (i + 0.5), b + bh * j + (j ? 0.008 : 0), 0.01, stoff(j ? '#2b2c30' : '#e3c4c6'))
+      break }
+    case 'nachttisch2': {
+      const u = h * 0.16, ho = h - u - 0.02
+      for (const x of [-1, 1]) for (const z of [-1, 1]) q(0.045, h - 0.02, 0.045, x * (w / 2 - 0.035), 0, z * (d / 2 - 0.035), f)
+      q(w - 0.05, ho, d - 0.05, 0, u, 0, f); q(w, 0.022, d, 0, h - 0.022, 0, f)
+      for (let i = 0; i < 2; i++) { q(w - 0.11, ho / 2 - 0.02, 0.016, 0, u + 0.01 + i * ho / 2, d / 2 - 0.02, l0); const k = new THREE.Mesh(new THREE.SphereGeometry(0.014, 14, 10), schwarz); k.position.set(0, u + ho * (0.25 + i / 2), d / 2 + 0.004); g.add(k) }
+      break }
+    case 'drehstuhl': {
+      const sitz = h * 0.56, v = (x, y, z) => new THREE.Vector3(x, y, z), wx = w / 2 - 0.05
+      drehfuss(Math.min(w, d) * 0.44, sitz - 0.08, chrom); weich(w * 0.8, 0.1, d * 0.78, 0, sitz - 0.1, d * 0.06, f, 0, 0.05)
+      const bogenlinie = new THREE.CatmullRomCurve3([v(-w * 0.34, sitz - 0.04, d * 0.05), v(-wx, sitz + (h - sitz) * 0.45, -d * 0.08), v(-w * 0.27, h - 0.07, -d * 0.36), v(0, h - 0.05, -d / 2 + 0.05), v(w * 0.27, h - 0.07, -d * 0.36), v(wx, sitz + (h - sitz) * 0.45, -d * 0.08), v(w * 0.34, sitz - 0.04, d * 0.05)])
+      const k = new THREE.Mesh(new THREE.TubeGeometry(bogenlinie, 48, 0.05, 12), f); k.castShadow = k.receiveShadow = true; g.add(k); break }
+    case 'sitzsack': {
+      const hs = opt.kissen === 'ja' ? h * 0.68 : h, profil = new THREE.SplineCurve([[0.3, 0], [0.46, 0.05], [0.5, 0.2], [0.47, 0.42], [0.37, 0.68], [0.2, 0.9], [0.05, 0.99], [0, 1]].map(p => new THREE.Vector2(...p))).getPoints(30).map(p => new THREE.Vector2(Math.max(0, p.x), p.y))
+      const k = new THREE.Mesh(new THREE.LatheGeometry(profil, 36), stoff(farbe, { side: THREE.DoubleSide })); k.scale.set(w, hs, d); k.castShadow = k.receiveShadow = true; g.add(k)
+      if (opt.kissen === 'ja') for (const [x, y, z, rx, ry, rz, bunt] of [[-0.2, 0.52, 0.12, 0.5, 0.4, 0.35, '#c4762f'], [0.2, 0.52, 0.1, 0.45, -0.5, -0.35, '#596046'], [0.02, 0.6, -0.16, -0.35, 0.1, 0.1, '#2f3a4c'], [-0.02, 0.78, 0, 0.1, 0.9, 0.08, '#8e4d5c']]) weich(w * 0.44, h * 0.14, d * 0.42, x * w, y * h, z * d, stoff(bunt), 0, 0.07).rotation.set(rx, ry, rz)
+      break }
+    case 'egitarre': case 'agitarre': {
+      const e = typ === 'egitarre', kh = h * (e ? 0.41 : 0.48), ti = e ? Math.min(0.045, d * 0.5) : d * 0.66, z0 = -d / 2 + 0.035
+      const punkte = e ? [[0, 0], [0.32, 0.03], [0.48, 0.22], [0.42, 0.42], [0.34, 0.54], [0.37, 0.72], [0.45, 0.92], [0.3, 0.9], [0.14, 0.76], [-0.14, 0.76], [-0.3, 0.94], [-0.46, 1], [-0.42, 0.78], [-0.35, 0.55], [-0.42, 0.42], [-0.49, 0.22], [-0.32, 0.03]] : [[0, 0], [0.35, 0.04], [0.5, 0.25], [0.44, 0.46], [0.34, 0.6], [0.39, 0.8], [0.25, 0.97], [0, 1], [-0.25, 0.97], [-0.39, 0.8], [-0.34, 0.6], [-0.44, 0.46], [-0.5, 0.25], [-0.35, 0.04]]
+      const koerperform = (gr, dick, z, m) => { const linie = new THREE.CatmullRomCurve3(punkte.map(([x, y]) => new THREE.Vector3(x * w * gr, kh / 2 + (y - 0.5) * kh * gr, 0)), true).getPoints(70), k = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(linie.map(p => new THREE.Vector2(p.x, p.y))), { depth: dick, bevelEnabled: false }), m); k.position.z = z; k.castShadow = true; g.add(k) }
+      const vorn = z0 + ti, holz = stoff('#3b241a'), hals = e ? kh * 0.7 : kh * 0.72
+      if (e) koerperform(1, ti, z0, f); else { koerperform(1, ti, z0, holz); koerperform(0.86, 0.002, vorn, f) }
+      q(0.044, h * 0.87 - hals, 0.02, 0, hals, vorn, holz); for (let i = 0; i < 9; i++) q(0.044, 0.002, 0.003, 0, hals + (h * 0.86 - hals) * (1 - 0.87 ** (i + 1)) * 1.3, vorn + 0.02, chrom)
+      weich(0.075, h * 0.15, 0.018, 0, h * 0.85, vorn - 0.004, e ? stoff('#c99a5e') : schwarz, 0, 0.012); for (const x of [-1, 1]) for (let i = 0; i < 3; i++) q(0.018, 0.014, 0.012, x * 0.045, h * (0.88 + i * 0.035), vorn - 0.002, chrom)
+      if (e) { for (let i = 0; i < 3; i++) q(0.075, 0.018, 0.008, 0, kh * (0.3 + i * 0.14), vorn, stoff('#c23a4c')); q(0.075, 0.03, 0.01, 0, kh * 0.16, vorn, chrom) } else { const l = rolle(g, w * 0.13, w * 0.13, 0.002, 0, 0, 0, loch); l.rotation.x = Math.PI / 2; l.position.set(0, kh * 0.64, vorn + 0.004); q(w * 0.4, 0.022, 0.01, 0, kh * 0.25, vorn, schwarz) }
+      q(0.05, 0.08, 0.012, 0, h * 0.84, -d / 2 + 0.006, schwarz); for (const x of [-1, 1]) stab([x * 0.032, h * 0.85, -d / 2 + 0.01], [x * 0.036, h * 0.85, vorn + 0.03], 0.007, schwarz) // Wandhalter
+      break }
+    case 'spiegelschrank': case 'rahmenschrank': {
+      const rahmen = typ === 'rahmenschrank', glas = stoff('#cfe3ea', { roughness: 0.1 }), silber = stoff('#a9adaf', { roughness: 0.4 }), u = 0.05, z = d / 2 - 0.01, x1 = rahmen ? w / 6 : w * 0.15
+      q(w - 0.004, h - 0.02, d - 0.022, 0, 0, -0.011, f); q(w, 0.022, d, 0, h - 0.022, 0, f)
+      const ho = h - u - (rahmen ? 0.07 : 0.03), blatt = (a, b, y, hh) => q(b - a - 0.006, hh, 0.018, (a + b) / 2, y, z - 0.001, l0)
+      if (rahmen) {
+        for (const [a, b, spiegel] of [[-w / 2, -x1], [-x1, x1, true], [x1, w / 2]]) {
+          const m = (a + b) / 2, br = b - a - 0.006, r = 0.055; blatt(a, b, u, ho); for (const x of [-1, 1]) q(r, ho, 0.012, m + x * (br - r) / 2, u, z + 0.014, f); for (const y of [0, ho - r]) q(br, r, 0.012, m, u + y, z + 0.014, f)
+          if (spiegel) q(br - 2 * r, ho - 2 * r, 0.004, m, u + r, z + 0.011, glas); else q(br, r, 0.012, m, u + ho * 0.46, z + 0.014, f)
+        }
+        for (const x of [-x1 - 0.028, x1 - 0.028, x1 + 0.028]) { stab([x, h * 0.44, z + 0.045], [x, h * 0.53, z + 0.045], 0.007, schwarz); for (const y of [0.44, 0.53]) stab([x, h * y, z + 0.045], [x, h * y, z + 0.015], 0.007, schwarz) }
+      } else {
+        blatt(-w / 2, -x1, u, ho); blatt(x1, w / 2, u, ho); const sh = ho * 0.085; for (let i = 0; i < 2; i++) { blatt(-x1, x1, u + i * (sh + 0.006), sh); q(w * 0.12, 0.014, 0.024, 0, u + i * (sh + 0.006) + sh * 0.5, z + 0.018, silber) }
+        const y = u + 2 * (sh + 0.006); blatt(-x1, x1, y, ho - 2 * (sh + 0.006)); q(2 * x1 - 0.05, ho - 2 * sh - 0.055, 0.004, 0, y + 0.02, z + 0.01, glas); for (const x of [-1, 1]) q(0.014, 0.2, 0.024, x * (x1 + 0.03), h * 0.42, z + 0.018, silber)
+      }
+      break }
     case 'industrieregal': {
       const n = Math.max(2, Math.round(h / 0.36)), hoch = i => h * (0.08 + 0.78 * i / (n - 1)), x1 = w * 0.36, z1 = d / 2 - 0.018
       for (const x of [-1, 1]) { for (const z of [-1, 1]) q(0.032, h, 0.032, x * x1, 0, z * z1, schwarz); q(0.032, 0.032, 2 * z1, x * x1, h - 0.032, 0, schwarz) }
@@ -449,7 +503,11 @@ function baueMoebel(moebelstueck) {
     case 'bild': q(w, h, d, 0, 0, 0, stoff('#2c2f31')); q(w - 0.06, h - 0.06, 0.004, 0, 0.03, d / 2, l); q((w - 0.06) * 0.6, (h - 0.06) * 0.45, 0.006, -(w - 0.06) * 0.2, 0.03, d / 2, f); break
     case 'spiegel': if (opt.form === 'rund') { for (const [rand, z, m] of [[0, 0, stoff('#eceff0')], [0.012, 0.002, stoff(farbe, { roughness: 0.1 })]]) { const k = rolle(g, 1, 1, 1, 0, 0, 0, m); k.geometry.dispose(); k.geometry = new THREE.CylinderGeometry(1, 1, 1, 56); k.rotation.x = Math.PI / 2; k.scale.set(w / 2 - rand, d, h / 2 - rand); k.position.set(0, h / 2, z) } break }
       q(w, h, d, 0, 0, 0, metall); q(w - 0.04, h - 0.04, 0.004, 0, 0.02, d / 2, stoff(farbe, { roughness: 0.1 })); break
-    case 'fernseherwand': q(w, h, d, 0, 0, 0, f); q(w - 0.03, h - 0.03, 0.004, 0, 0.015, d / 2, stoff('#30505c', { roughness: 0.25 })); break
+    case 'fernseherwand': {
+      const k = new THREE.Group(), a = Math.asin(klemm((d - 0.06) / (opt.halterung === 'geneigt' ? h : w), 0, 0.9)), gerade = opt.halterung === 'gerade', ti = gerade ? d : 0.05
+      quader(k, w, h, ti, 0, -h / 2, 0, f); quader(k, w - 0.03, h - 0.03, 0.004, 0, -h / 2 + 0.015, ti / 2, stoff('#30505c', { roughness: 0.25 })); k.position.y = h / 2; g.add(k)
+      if (!gerade) { if (opt.halterung === 'geneigt') k.rotation.x = a; else k.rotation.y = opt.halterung === 'links' ? -a : a; q(0.24, 0.24, 0.02, 0, h / 2 - 0.12, -d / 2 + 0.01, schwarz); q(0.05, 0.05, d / 2, 0, h / 2 - 0.025, -d / 4, schwarz) }
+      break }
     case 'fernseher': case 'monitor': { const fuss = h * 0.12; q(w * 0.35, 0.015, d, 0, 0, 0, f); q(0.05, fuss, 0.04, 0, 0, 0, f); q(w, h - fuss, 0.04, 0, fuss, 0, f); q(w - 0.03, h - fuss - 0.03, 0.004, 0, fuss + 0.015, 0.02, stoff('#30505c', { roughness: 0.25 })); break }
     default: q(w, h, d, 0, 0, 0, f)
   }
@@ -1055,6 +1113,8 @@ const TUN = {
     const m = finde(wahl.id), [k, w] = a.split(':'), alt = m.opt[k]; if (alt === w) return
     m.opt[k] = w // ohne Stange ist das Rack nur so breit wie sein Fuß, und ein Ecktisch reicht weiter in den Raum
     if (k === 'stange') { const seite = anker.w; anker.w = 0; setzeMass(m, 'w', w === 'ja' ? m.w / 0.71 : m.w * 0.71); anker.w = seite }
+    if (k === 'halterung' && (alt === 'gerade') !== (w === 'gerade')) setzeMass(m, 'd', w === 'gerade' ? 0.06 : 0.3)
+    if (k === 'kissen') setzeMass(m, 'h', w === 'ja' ? m.h / 0.68 : m.h * 0.68)
     if (k === 'haube') setzeMass(m, 'h', w === 'ja' ? m.h / 0.45 : m.h * 0.45)
     if (m.typ === 'pctisch' && k === 'form' && (alt === 'gerade') !== (w === 'gerade')) { const seite = anker.d; anker.d = -1; setzeMass(m, 'd', w === 'gerade' ? plattenTiefe(m) * 1.07 : Math.max(1.4, m.d * 1.8)); anker.d = seite }
     massStart = null; geaendert(); zeigeTafel(tafel)
