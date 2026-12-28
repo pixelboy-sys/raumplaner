@@ -246,8 +246,9 @@ function warnungen(m, s) {
 }
 
 // Schiebt ein Möbel bündig an nahe Wände und Nachbarn. Beim Anlegen dreht es sich parallel zur Wand.
-let rasten = true // Schalter „Einrasten“, gilt für alle Möbel und bleibt auf dem Gerät gemerkt
-try { rasten = localStorage.getItem('raumplaner-einrasten') !== 'aus' } catch { /* ohne Speicher gilt: an */ }
+// Schalter „Einrasten“ und „Rote Linien“, gelten für alle Möbel und bleiben auf dem Gerät gemerkt
+let rasten = true, roteLinien = true
+try { rasten = localStorage.getItem('raumplaner-einrasten') !== 'aus'; roteLinien = localStorage.getItem('raumplaner-linien') !== 'aus' } catch { /* ohne Speicher gilt: an */ }
 function einrasten(m, s, ohne = []) {
   if (!rasten) return
   const raum = raumBei(s.x, s.z)
@@ -587,7 +588,7 @@ function zeigeWahl() {
   for (const raum of plan.raeume) { const [x, z] = mitte(raum); schild('raumname', raum.name, x, 0.02, z) }
   for (const m of plan.moebel) {
     const s = steht()[m.id]; if (!s) continue
-    const an = wahl?.id === m.id, schlecht = warnungen(m, s).length
+    const an = wahl?.id === m.id, schlecht = roteLinien && warnungen(m, s).length
     if (!an && !schlecht) continue
     const u = umriss({ w: m.w + 0.02, d: m.d + 0.02 }, s), p = []
     for (let i = 0; i < 4; i++) { const a = u[i], b = u[(i + 1) % 4], y0 = s.y + 0.01, y1 = s.y + m.h + 0.01; p.push(a[0], y0, a[1], b[0], y0, b[1], a[0], y1, a[1], b[0], y1, b[1], a[0], y0, a[1], a[0], y1, a[1]) }
@@ -1102,7 +1103,7 @@ function zeigeTafel(name) {
 }
 function knoepfe() {
   $('b-variante').textContent = plan.varianten[plan.akt].name + ' ▾'; $('b-undo').disabled = !zurueck.length; $('b-redo').disabled = !vor.length
-  $('b-oben').textContent = blick.neig < 0.2 ? 'Schräg' : 'Von oben'; $('b-waende').textContent = waendeHoch ? 'Wände flach' : 'Wände hoch'; $('b-rasten').textContent = rasten ? 'Einrasten: an' : 'Einrasten: aus'; $('b-rasten').classList.toggle('aus', !rasten)
+  $('b-oben').textContent = blick.neig < 0.2 ? 'Schräg' : 'Von oben'; $('b-waende').textContent = waendeHoch ? 'Wände flach' : 'Wände hoch'; $('b-rasten').textContent = rasten ? 'Einrasten: an' : 'Einrasten: aus'; $('b-rasten').classList.toggle('aus', !rasten); $('b-linien').textContent = roteLinien ? 'Rote Linien: an' : 'Rote Linien: aus'; $('b-linien').classList.toggle('aus', !roteLinien)
   $('bauen').hidden = !wandModus; $('unten').hidden = $('ansicht').hidden = !!wandModus
 }
 const TUN = {
@@ -1124,6 +1125,7 @@ const TUN = {
   },
   anker(a) { anker[a[0]] = +a.slice(1); zeigeTafel(tafel); zeigeWahl() },
   rasten() { rasten = !rasten; try { localStorage.setItem('raumplaner-einrasten', rasten ? 'an' : 'aus') } catch { /* dann gilt es nur bis zum Schließen */ } knoepfe(); if (tafel === 'moebelstueck') zeigeTafel(tafel); melde(rasten ? 'Möbel rasten wieder an Wänden und Nachbarn ein.' : 'Möbel lassen sich frei schieben und behalten ihre Drehung.') },
+  linien() { roteLinien = !roteLinien; try { localStorage.setItem('raumplaner-linien', roteLinien ? 'an' : 'aus') } catch { /* dann gilt es nur bis zum Schließen */ } knoepfe(); zeigeWahl() },
   dreh(g) { const m = finde(wahl.id), s = steht()[m.id]; dreheMoebel(m, s.r + g * Math.PI / 180); einrasten(m, s); geaendert(); zeigeTafel(tafel) },
   farbe(f) { if (tafel === 'raum') raumVon(wahl.id).boden = f; else finde(wahl.id).farbe = f; geaendert(); zeigeTafel(tafel) },
   ablage() { delete steht()[wahl.id]; wahl = null; geaendert(); zeigeTafel('moebel') },
@@ -1178,7 +1180,7 @@ $('tafel').addEventListener('change', async e => {
 const klick = (k, f) => $(k).addEventListener('click', f)
 klick('b-scan', scannen); klick('b-raeume', () => zeigeTafel('raeume')); klick('b-moebel', () => zeigeTafel('moebel')); klick('b-liste', () => zeigeTafel('liste')); klick('b-menue', () => zeigeTafel('menue')); klick('b-variante', () => zeigeTafel('varianten'))
 klick('b-undo', () => springe(zurueck, vor)); klick('b-redo', () => springe(vor, zurueck)); klick('b-fertig', () => { wandModusAus(); kameraAufAlles() }); for (const a of Object.keys(OEFFNUNG)) klick('b-' + a, () => luckeDazu(a))
-klick('b-oben', () => kameraAufAlles(blick.neig >= 0.2)); klick('b-rasten', TUN.rasten); klick('b-waende', () => { waendeHoch = !waendeHoch; knoepfe(); neuMalen() })
+klick('b-oben', () => kameraAufAlles(blick.neig >= 0.2)); klick('b-rasten', TUN.rasten); klick('b-linien', TUN.linien); klick('b-waende', () => { waendeHoch = !waendeHoch; knoepfe(); neuMalen() })
 addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !/INPUT|TEXTAREA/.test(e.target.tagName)) { e.preventDefault(); e.shiftKey ? springe(vor, zurueck) : springe(zurueck, vor) } })
 
 try { plan = await laden() } catch (e) { plan = beispielPlan(); melde('Der gespeicherte Plan ließ sich nicht öffnen: ' + e.message) }
