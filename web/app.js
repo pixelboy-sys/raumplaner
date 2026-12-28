@@ -36,7 +36,7 @@ const T = {
 const PLATZ = { boden: 'Boden', wand: 'Wand', oben: 'Auf Möbel' }
 const FARBEN = ['#f1f3f4', '#e8e2d6', '#c39a6b', '#7a5236', '#3a3f45', '#7d95a8', '#4a6fa5', '#5c8a4a', '#e9c46a', '#b0573c', '#a34a4a', '#9a7fb0']
 const BODEN = ['#d9b98c', '#b88a5a', '#8a6242', '#cfd3d2', '#9aa3a3', '#c9c2b4']
-const OEFFNUNG = { tuer: ['Tür', 0.86, 2.0, 0], fenster: ['Fenster', 1.2, 1.3, 0.85], durchgang: ['Durchgang', 1.0, 2.1, 0] }
+const OEFFNUNG = { tuer: ['Tür', 0.86, 2.0, 0], fenster: ['Fenster', 1.2, 1.3, 0.85], durchgang: ['Durchgang', 1.0, 2.1, 0], heizung: ['Heizung', 1.0, 0.6, 0.12] }
 
 // ---------- Plan ----------
 const moebel = (typ, extra = {}) => { const [name, w, d, h, farbe, platz] = T[typ]; return { id: id(), typ, name, w, d, h, farbe, platz, ...extra } }
@@ -104,15 +104,17 @@ const kanten = raum => raum.ecken.map(([x, z], i) => {
   const [a, b] = raum.ecken[(i + 1) % raum.ecken.length], l = Math.hypot(a - x, b - z) || 1e-6, dx = (a - x) / l, dz = (b - z) / l
   return { i, raum, x, z, l, dx, dz, nx: -dz, nz: dx }
 })
+// Heizkörper hängen fest an der Wand ihres Raums. Sie liegen mit in raum.luecken, machen aber kein Loch.
 // Türen und Fenster gehören zu einem Raum, gelten aber auch für den Nachbarraum an derselben Wand.
 // Liefert alle Lücken eines Raums: { o: Lücke, von: Raum, wand, bei } mit der Lage aus Sicht dieses Raums.
 function alleLuecken(raum, raeume = plan.raeume) {
   const liste = raum.luecken.map(o => ({ o, von: raum, wand: o.wand, bei: o.bei })), ks = kanten(raum)
   for (const n of raeume) if (n !== raum && n.luecken.length) { const nk = kanten(n); for (const o of n.luecken) {
+    if (o.art === 'heizung') continue
     const q = nk[o.wand], x = q.x + q.dx * o.bei, z = q.z + q.dz * o.bei
     for (const k of ks) {
       const bei = (x - k.x) * k.dx + (z - k.z) * k.dz, ab = (x - k.x) * k.nx + (z - k.z) * k.nz
-      if (k.dx * q.dx + k.dz * q.dz > -0.98 || Math.abs(ab) > 0.4 || bei < 0.1 || bei > k.l - 0.1 || liste.some(l => l.von === raum && l.wand === k.i && Math.abs(l.bei - bei) < (l.o.w + o.w) / 2)) continue
+      if (k.dx * q.dx + k.dz * q.dz > -0.98 || Math.abs(ab) > 0.4 || bei < 0.1 || bei > k.l - 0.1 || liste.some(l => l.von === raum && l.o.art !== 'heizung' && l.wand === k.i && Math.abs(l.bei - bei) < (l.o.w + o.w) / 2)) continue
       liste.push({ o, von: n, wand: k.i, bei }); break
     }
   } }
@@ -120,8 +122,10 @@ function alleLuecken(raum, raeume = plan.raeume) {
 }
 // Haben zwei Räume dieselbe Tür doppelt (zum Beispiel von beiden Seiten gescannt), bleibt nur eine übrig
 function doppelteWeg(raeume) {
-  raeume.forEach((r, i) => { r.luecken = r.luecken.filter(o => { const k = kanten(r)[o.wand], x = k.x + k.dx * o.bei, z = k.z + k.dz * o.bei; return !raeume.slice(0, i).some(n => n.luecken.some(u => { const q = kanten(n)[u.wand]; return k.dx * q.dx + k.dz * q.dz < -0.95 && Math.hypot(x - q.x - q.dx * u.bei, z - q.z - q.dz * u.bei) < 0.5 })) }) })
+  raeume.forEach((r, i) => { r.luecken = r.luecken.filter(o => { if (o.art === 'heizung') return true; const k = kanten(r)[o.wand], x = k.x + k.dx * o.bei, z = k.z + k.dz * o.bei; return !raeume.slice(0, i).some(n => n.luecken.some(u => { if (u.art === 'heizung') return false; const q = kanten(n)[u.wand]; return k.dx * q.dx + k.dz * q.dz < -0.95 && Math.hypot(x - q.x - q.dx * u.bei, z - q.z - q.dz * u.bei) < 0.5 })) }) })
 }
+// Heizkörper eines Raums als Körper mit Maßen und Ort, wie ein Möbel
+const heizungen = raum => raum.luecken.filter(o => o.art === 'heizung').map(o => { const k = kanten(raum)[o.wand]; return { m: { w: o.w, d: o.t, h: o.h }, s: { x: k.x + k.dx * o.bei + k.nx * o.t / 2, z: k.z + k.dz * o.bei + k.nz * o.t / 2, r: Math.atan2(k.nx, k.nz), y: o.y } } })
 function drin(ecken, x, z) {
   let innen = false
   for (let i = 0, j = ecken.length - 1; i < ecken.length; j = i++) {
@@ -163,7 +167,8 @@ function warnungen(m, s) {
   if (!rand.every((p, i) => { const q = rand[(i + 1) % 4]; return drin(raum.ecken, ...p) && drin(raum.ecken, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2) })) w.push('Ragt in die Wand')
   if (s.y + m.h > raum.h + 0.005) w.push('Ist höher als der Raum')
   for (const n of plan.moebel) { const t = steht()[n.id]; if (n !== m && t && hoehenTreffen(m, s, n, t) && (ueberlappt(m, s, n, t)?.tief ?? 0) > 0.01) w.push('Überschneidet sich mit ' + n.name) }
-  if (s.y < 1.9 && m.h > 0.03) for (const { o, wand, bei } of alleLuecken(raum)) if (o.art !== 'fenster') {
+  for (const h of heizungen(raum)) if (hoehenTreffen(m, s, h.m, h.s) && (ueberlappt(m, s, h.m, h.s)?.tief ?? 0) > 0.01) w.push('Überschneidet sich mit der Heizung')
+  if (s.y < 1.9 && m.h > 0.03) for (const { o, wand, bei } of alleLuecken(raum)) if (o.art === 'tuer' || o.art === 'durchgang') {
     const k = kanten(raum)[wand]
     const t = Math.min(o.w, 0.8), zone = { w: o.w - 0.04, d: t }, ort = { x: k.x + k.dx * bei + k.nx * t / 2, z: k.z + k.dz * bei + k.nz * t / 2, r: Math.atan2(k.nx, k.nz) }
     if ((ueberlappt(m, s, zone, ort)?.tief ?? 0) > 0.02) w.push(o.art === 'tuer' ? 'Steht vor einer Tür' : 'Steht im Durchgang')
@@ -185,6 +190,7 @@ function einrasten(m, s, ohne = []) {
   anWaende()
   for (const n of plan.moebel) { const t = steht()[n.id]; if (n === m || !t || ohne.includes(n.id) || !hoehenTreffen(m, s, n, t)) continue; const u = ueberlappt(m, s, n, t); if (u && u.tief < 0.12) { s.x += u.rx * u.tief; s.z += u.rz * u.tief } }
   anWaende()
+  for (const h of heizungen(raum)) if (hoehenTreffen(m, s, h.m, h.s)) { const u = ueberlappt(m, s, h.m, h.s); if (u && u.tief < 0.25) { s.x += u.rx * u.tief; s.z += u.rz * u.tief } }
 }
 const ablageHoehe = (m, s) => Math.max(0, ...plan.moebel.filter(n => n !== m && n.platz === 'boden' && steht()[n.id] && n.h > 0.03 && drin(umriss(n, steht()[n.id]), s.x, s.z)).map(n => n.h))
 function anWand(m, s, k, t, y) {
@@ -277,14 +283,24 @@ function baueRaum(raum) {
     const a0 = -(sinV > 0 ? Math.min(WAND * 1.5, WAND * sinV / (1 + cosV + 1e-6)) : 0), b0 = k.l + ueber(n)
     const stueck = (a, b, y0, y1, ziel = hoch) => { if (b - a > 0.001 && y1 - y0 > 0.001) quader(ziel, b - a, y1 - y0, WAND, (a + b) / 2, y0, -WAND / 2, m) }
     let x = a0, xf = a0
-    for (const { o, bei } of luecken.filter(l => l.wand === k.i).sort((p, q) => p.bei - q.bei)) {
+    for (const { o, bei } of luecken.filter(l => l.wand === k.i && l.o.art !== 'heizung').sort((p, q) => p.bei - q.bei)) {
       const a = klemm(bei - o.w / 2, x, b0), b = klemm(bei + o.w / 2, a, b0), oben = Math.min(raum.h, o.y + o.h)
       stueck(x, a, 0, raum.h); stueck(a, b, 0, o.y); stueck(a, b, oben, raum.h); x = b
       if (o.y < FLACH) { stueck(xf, a, 0, FLACH, flach); xf = b }
       if (o.art === 'fenster') quader(hoch, b - a, oben - o.y, 0.015, (a + b) / 2, o.y, -WAND / 2, stoff('#a9dbe8', { transparent: true, opacity: 0.45, roughness: 0.1 })).castShadow = false
-      if (o.art === 'tuer') { quader(hoch, b - a - 0.02, oben - o.y - 0.01, 0.03, (a + b) / 2, o.y, -WAND / 2, stoff('#dcc7a4')); quader(hoch, 0.1, 0.02, 0.07, b - 0.13, o.y + 1.02, -WAND / 2, stoff('#5b6468')); quader(flach, b - a, 0.006, WAND, (a + b) / 2, 0, -WAND / 2, stoff('#dcc7a4')) }
+      if (o.art === 'tuer') { quader(hoch, b - a - 0.02, oben - o.y - 0.01, 0.03, (a + b) / 2, o.y, -WAND / 2, stoff('#dcc7a4')); quader(hoch, 0.1, 0.02, 0.07, b - 0.13, o.y + 1.02, -WAND / 2, stoff('#5b6468'))}
+      if (o.y < FLACH && raum.luecken.includes(o)) { // Boden in der Öffnung, bis zum Nachbarraum durchgezogen
+        const n = naechsteWand(k.x + k.dx * bei, k.z + k.dz * bei, plan.raeume.filter(r => r !== raum).flatMap(kanten)), t = n?.ab < 0.4 ? n.ab : WAND
+        quader(g, b - a, 0.004, t, (a + b) / 2, 0, -t / 2, stoff(o.art === 'tuer' ? '#dcc7a4' : raum.boden)).castShadow = false
+      }
     }
     stueck(x, b0, 0, raum.h); stueck(xf, b0, 0, FLACH, flach)
+    for (const o of raum.luecken) if (o.art === 'heizung' && o.wand === k.i) {
+      const weiss = stoff('#fbfbf8', { roughness: 0.45 }), n = Math.max(2, Math.round(o.w / 0.07))
+      quader(g, o.w, o.h, o.t * 0.6, o.bei, o.y, o.t * 0.45, weiss)
+      for (let i = 0; i < n; i++) quader(g, o.w / n * 0.6, o.h * 0.9, o.t * 0.25, o.bei - o.w / 2 + o.w / n * (i + 0.5), o.y + o.h * 0.05, o.t * 0.87, weiss)
+      const ventil = rolle(g, 0.022, 0.022, 0.07, 0, 0, 0, stoff('#d9dcdb')); ventil.rotation.z = Math.PI / 2; ventil.position.set(o.bei + o.w / 2 + 0.035, o.y + o.h - 0.06, o.t * 0.5)
+    }
     const ax = k.x + k.dx * k.l / 2 - k.nx * 0.5, az = k.z + k.dz * k.l / 2 - k.nz * 0.5
     waende.push({ k, hoch, flach, innen: plan.raeume.some(r => r !== raum && drin(r.ecken, ax, az)) }) // Innenwände würden den Raum dahinter verdecken
   }
@@ -333,6 +349,7 @@ function abstaende(m, s, schild, linie) {
   const a = achsen(s.r), y = m.platz === 'wand' ? s.y + m.h / 2 : s.y + Math.min(m.h, 0.4)
   const strecken = kanten(raum).map(k => [k.x, k.z, k.x + k.dx * k.l, k.z + k.dz * k.l])
   for (const n of plan.moebel) { const t = steht()[n.id]; if (n !== m && t && hoehenTreffen(m, s, n, t)) { const u = umriss(n, t); u.forEach((p, i) => strecken.push([...p, ...u[(i + 1) % 4]])) } }
+  for (const h of heizungen(raum)) if (hoehenTreffen(m, s, h.m, h.s)) { const u = umriss(h.m, h.s); u.forEach((p, i) => strecken.push([...p, ...u[(i + 1) % 4]])) }
   const richtungen = [[a.xx, a.xz, m.w / 2], [-a.xx, -a.xz, m.w / 2]]
   if (m.platz !== 'wand') richtungen.push([a.zx, a.zz, m.d / 2], [-a.zx, -a.zz, m.d / 2])
   for (const [dx, dz, halb] of richtungen) {
@@ -584,7 +601,7 @@ function zieheWand() {
     const a = v.dx * k.nx + v.dz * k.nz, b = q.dx * k.nx + q.dz * k.nz, um = (j, w, t) => { e[j] = Math.abs(t) > 0.2 ? [e[j][0] + w.dx * s / t, e[j][1] + w.dz * s / t] : [e[j][0] + k.nx * s, e[j][1] + k.nz * s] }
     um(i, v, a); um((i + 1) % n, q, b)
   }, start)
-  if (zug.art === 'luecke') { const o = uebernimm(raum, zug.luecke), n = naechsteWand(p.x, p.z, kanten(raum)); if (n.k.l < 0.3) return; o.wand = n.k.i; o.w = Math.min(o.w, n.k.l); o.bei = klemm(Math.abs(n.t - n.k.l / 2) < 0.06 ? n.k.l / 2 : n.t, o.w / 2, n.k.l - o.w / 2); wandModus.luecke = o.id; delete wandModus.wand; delete wandModus.ecke }
+  if (zug.art === 'luecke') { const o = uebernimm(raum, zug.luecke), n = naechsteWand(p.x, p.z, kanten(raum)); if (n.k.l < 0.3) return; o.wand = n.k.i; o.w = Math.min(o.w, n.k.l); const mitten = [n.k.l / 2, ...o.art === 'heizung' ? raum.luecken.filter(f => f.art === 'fenster' && f.wand === n.k.i).map(f => f.bei) : []]; o.bei = klemm(mitten.find(t => Math.abs(n.t - t) < 0.06) ?? n.t, o.w / 2, n.k.l - o.w / 2); wandModus.luecke = o.id; delete wandModus.wand; delete wandModus.ecke }
   baue()
 }
 function tippeWand(z) {
@@ -604,10 +621,11 @@ function uebernimm(raum, oid) {
 }
 function luckeDazu(art) {
   const raum = raumVon(wandModus.raum), alle = alleLuecken(raum), [, w, h, y] = OEFFNUNG[art]
-  const platz = k => { let best = null; const belegt = alle.filter(l => l.wand === k.i).sort((a, b) => a.bei - b.bei); let x = 0; for (const [a, b] of [...belegt.map(l => [l.bei - l.o.w / 2, l.bei + l.o.w / 2]), [k.l, k.l]]) { if (!best || a - x > best.l) best = { k, l: a - x, bei: (a + x) / 2 }; x = b } return best }
+  const fenster = art === 'heizung' && raum.luecken.find(f => f.art === 'fenster' && (wandModus.wand ?? f.wand) === f.wand && !raum.luecken.some(h => h.art === 'heizung' && h.wand === f.wand && Math.abs(h.bei - f.bei) < 0.5))
+  const platz = k => { if (fenster) return { k: ks[fenster.wand], l: Math.min(ks[fenster.wand].l, 2 * Math.min(fenster.bei, ks[fenster.wand].l - fenster.bei)), bei: fenster.bei }; let best = null; const belegt = alle.filter(l => l.wand === k.i).sort((a, b) => a.bei - b.bei); let x = 0; for (const [a, b] of [...belegt.map(l => [l.bei - l.o.w / 2, l.bei + l.o.w / 2]), [k.l, k.l]]) { if (!best || a - x > best.l) best = { k, l: a - x, bei: (a + x) / 2 }; x = b } return best }
   const ks = kanten(raum), p = wandModus.wand != null ? platz(ks[wandModus.wand]) : ks.map(platz).sort((a, b) => b.l - a.l)[0]
   if (p.l < 0.4) return melde('An dieser Wand ist kein Platz mehr.')
-  const o = { id: id(), art, wand: p.k.i, bei: p.bei, w: Math.min(w, p.l), h: Math.min(h, raum.h - y), y }
+  const o = { id: id(), art, wand: p.k.i, bei: p.bei, w: Math.min(w, p.l), h: Math.min(h, raum.h - y), y, ...art === 'heizung' && { t: 0.1 } }
   raum.luecken.push(o); wandModus = { raum: raum.id, luecke: o.id }; geaendert(); if (tafel) zeigeTafel('luecke'); melde(OEFFNUNG[art][0] + ' an die richtige Stelle ziehen, antippen für die Maße.')
 }
 function zeigeWandModus(marke, schild, linie) {
@@ -626,7 +644,7 @@ function zeigeWandModus(marke, schild, linie) {
   for (const k of ks) griff('ecke' + an(wandModus.ecke, k.i), '', k.x, k.z, { art: 'ecke', i: k.i }, {})
   for (const { o, wand, bei } of alle) {
     const k = ks[wand], ort = t => [k.x + k.dx * t, k.z + k.dz * t], aktiv = o.id === wandModus.luecke, a = ort(bei - o.w / 2), b = ort(bei + o.w / 2)
-    griff('luecke' + (aktiv ? ' an' : ''), OEFFNUNG[o.art][0], ...ort(bei), { art: 'luecke', luecke: o.id }, { dx: k.nx * 24, dy: k.nz * 20 })
+    griff('luecke' + (aktiv ? ' an' : ''), OEFFNUNG[o.art][0], ...ort(bei), { art: 'luecke', luecke: o.id }, { dx: k.nx * (o.art === 'heizung' ? 60 : 24), dy: k.nz * (o.art === 'heizung' ? 54 : 20) })
     linie([a[0], 0.12, a[1], b[0], 0.12, b[1]], '#d1402f')
     if (aktiv) for (const [von, bis] of [[0, bei - o.w / 2], [bei + o.w / 2, k.l]]) if (bis - von > 0.02) { schild('mass', cm(bis - von) + ' cm', ...((q) => [q[0], 0, q[1]])(ort((von + bis) / 2))); Object.assign(marken.at(-1), { dx: k.nx * 40, dy: k.nz * 22 }) }
   }
@@ -744,7 +762,7 @@ const TAFELN = {
       farbwahl(FARBEN, m.farbe) + `<div class="reihe">${s ? '<button data-t="ablage">In die Ablage</button>' : ''}<button data-t="doppelt">Duplizieren</button><button class="weg" data-t="loeschen">Löschen</button></div>`
   },
   raeume: () => kopf('Räume') + plan.raeume.map(r => `<div class="zeile"><div><input id="n-${r.id}" data-raumname="${r.id}" aria-label="Name des Raums" value="${esc(r.name)}"><small>${flaeche(r.ecken).toFixed(1).replace('.', ',')} m²</small></div><button data-t="raum" data-w="${r.id}">Öffnen</button></div>`).join('') + `<div class="reihe"><button class="haupt" data-t="raumneu">Raum von Hand anlegen</button></div>` + (NATIV ? '' : '<p>Der Raumscan läuft nur in der App auf einem iPad oder iPhone mit Laserscanner.</p>'),
-  raum() { const r = raumVon(wahl.id); return kopf(r.name) + `<label>Name<input id="f-name" data-f="name" value="${esc(r.name)}"></label><div class="drei">${zahl('h', 'Raumhöhe cm', cm(r.h), 'min="100"')}</div><p>${flaeche(r.ecken).toFixed(1).replace('.', ',')} m² Fläche</p><div class="reihe"><button class="haupt" data-t="waende">Wände, Türen, Fenster</button><button data-t="naeher">Heranholen</button></div><div class="reihe"><button data-t="raumdreh" data-w="90">Raum 90° drehen</button><button class="weg" data-t="raumweg">Raum löschen</button></div><h3>Boden</h3>${farbwahl(BODEN, r.boden)}` },
+  raum() { const r = raumVon(wahl.id); return kopf(r.name) + `<label>Name<input id="f-name" data-f="name" value="${esc(r.name)}"></label><div class="drei">${zahl('h', 'Raumhöhe cm', cm(r.h), 'min="100"')}</div><p>${flaeche(r.ecken).toFixed(1).replace('.', ',')} m² Fläche</p><div class="reihe"><button class="haupt" data-t="waende">Wände, Türen, Heizung</button><button data-t="naeher">Heranholen</button></div><div class="reihe"><button data-t="raumdreh" data-w="90">Raum 90° drehen</button><button class="weg" data-t="raumweg">Raum löschen</button></div><h3>Boden</h3>${farbwahl(BODEN, r.boden)}` },
   wand() {
     const r = raumVon(wandModus.raum), i = wandModus.wand, k = kanten(r)[i]
     return kopf('Wand') + `<div class="drei">${zahl('laenge', 'Länge cm', cm(k.l), 'min="5"')}${zahl('winkel-' + i, 'Winkel Anfang °', Math.round(winkelAn(r, i)))}${zahl('winkel-' + (i + 1) % r.ecken.length, 'Winkel Ende °', Math.round(winkelAn(r, (i + 1) % r.ecken.length)))}</div><p>Die Winkel sind innen im Raum gemessen.</p><div class="reihe"><button data-t="eckerein">Ecke einfügen</button><button data-t="nische">Nische einfügen</button></div>`
@@ -752,7 +770,7 @@ const TAFELN = {
   ecke() { const r = raumVon(wandModus.raum), i = wandModus.ecke; return kopf('Ecke') + `<div class="drei">${zahl('winkel-' + i, 'Winkel °', Math.round(winkelAn(r, i)))}</div><p>Innen im Raum gemessen. Beim Ändern dreht sich die folgende Wand.</p><div class="reihe"><button class="weg" data-t="eckeraus">Ecke entfernen</button></div>` },
   luecke() {
     const r = raumVon(wandModus.raum), l = alleLuecken(r).find(l => l.o.id === wandModus.luecke), o = l.o
-    return kopf(OEFFNUNG[o.art][0]) + `<div class="drei">${zahl('o-w', 'Breite cm', cm(o.w))}${zahl('o-h', 'Höhe cm', cm(o.h))}${zahl('o-rand', 'Abstand Ecke cm', cm(l.bei - o.w / 2))}${o.art === 'fenster' ? zahl('o-y', 'Brüstung cm', cm(o.y)) : ''}</div><p>Zum Verschieben an der Wand entlangziehen. Eine Lücke in der Wand zum Nachbarraum gilt automatisch für beide Räume.</p><div class="reihe"><button class="weg" data-t="lueckeweg">Entfernen</button></div>`
+    return kopf(OEFFNUNG[o.art][0]) + `<div class="drei">${zahl('o-w', 'Breite cm', cm(o.w))}${zahl('o-h', 'Höhe cm', cm(o.h))}${zahl('o-rand', 'Abstand Ecke cm', cm(l.bei - o.w / 2))}${o.art === 'heizung' ? zahl('o-t', 'Tiefe cm', cm(o.t)) + zahl('o-y', 'Unterkante cm', cm(o.y)) : o.art === 'fenster' ? zahl('o-y', 'Brüstung cm', cm(o.y)) : ''}</div><p>Zum Verschieben an der Wand entlangziehen.${o.art === 'heizung' ? ' Möbel rasten vor der Heizung ein.' : ' In einer Wand zum Nachbarraum gilt das automatisch für beide Räume.'}</p><div class="reihe"><button class="weg" data-t="lueckeweg">Entfernen</button></div>`
   },
   varianten: () => kopf('Varianten') + '<p>Probier Ideen aus, ohne den jetzigen Stand zu verlieren. Räume und Möbel sind in allen Varianten gleich, nur die Plätze ändern sich.</p>' + plan.varianten.map((v, i) => `<div class="zeile"><div><input id="v-${v.id}" data-variante="${i}" aria-label="Name der Variante" value="${esc(v.name)}"></div>${i === plan.akt ? '<b>Aktiv</b>' : `<button data-t="variante" data-w="${i}">Öffnen</button>`}${i ? `<button class="weg" data-t="varianteweg" data-w="${i}">Löschen</button>` : ''}</div>`).join('') + '<div class="reihe"><button class="haupt" data-t="varianteneu">Aktive Variante kopieren</button></div>',
   liste() {
