@@ -1,0 +1,44 @@
+# Baut den Raumplaner für iPad und iPhone in der Cloud und lädt ihn zu TestFlight hoch.
+# Start: in Codemagic beim Projekt auf „Start new build“ und den Workflow „Raumplaner iOS → TestFlight“ wählen.
+workflows:
+  ios-testflight:
+    name: Raumplaner iOS → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      # Name des App-Store-Connect-API-Schlüssels, so wie er in Codemagic unter Team settings → Integrations eingetragen ist
+      app_store_connect: Pixelwerk
+    environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: io.github.pixelboysys.raumplaner
+      vars:
+        XCODE_PROJECT: ios/App/App.xcodeproj
+        XCODE_SCHEME: App
+      node: 22
+      xcode: latest
+    scripts:
+      - name: Abhängigkeiten installieren
+        script: |
+          npm ci
+      - name: Web-App ins iOS-Projekt kopieren
+        script: |
+          npm run sync
+      - name: Signierung einrichten
+        script: xcode-project use-profiles
+      - name: Build-Nummer erhöhen
+        script: |
+          # Jede Version bei Apple braucht eine neue Build-Nummer: Codemagic zählt die Builds dieses Projekts mit
+          perl -pi -e "s/CURRENT_PROJECT_VERSION = \d+;/CURRENT_PROJECT_VERSION = $PROJECT_BUILD_NUMBER;/g" "$XCODE_PROJECT/project.pbxproj"
+          echo "Build-Nummer $PROJECT_BUILD_NUMBER"
+      - name: App bauen
+        script: xcode-project build-ipa --project "$XCODE_PROJECT" --scheme "$XCODE_SCHEME"
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        # Interne Tester sehen jeden Build in TestFlight sofort. Externe Tests brauchen eine Beta-Prüfung, die starten wir bei Bedarf von Hand
+        submit_to_testflight: false
+        submit_to_app_store: false

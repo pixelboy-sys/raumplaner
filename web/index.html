@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Raumplaner</title>
+<meta name="claude:search" content="Raumplaner in 3D: eine ganze Wohnung auf einer Schneidematte, Möbel mit echten Maßen von Raum zu Raum ziehen, an Wände hängen oder in die Ablage legen. Mit Varianten, Abständen in Zentimetern und Warnungen. Auch: Grundriss-App, Möbelplaner, floor planner.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="buehne">
+  <canvas id="bild" aria-label="3D-Ansicht der Wohnung"></canvas>
+  <div id="marken"></div>
+  <header id="oben">
+    <button id="b-variante" class="breit"></button>
+    <span>
+      <button id="b-undo" aria-label="Rückgängig"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12" transform="translate(0 -3)"/></svg></button>
+      <button id="b-redo" aria-label="Wiederholen"><svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0 0 12" transform="translate(0 -3)"/></svg></button>
+      <button id="b-menue" aria-label="Menü"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </span>
+  </header>
+  <div id="ansicht">
+    <button id="b-oben">Von oben</button>
+    <button id="b-waende">Wände flach</button>
+  </div>
+  <nav id="unten">
+    <button id="b-scan" hidden>Scannen</button>
+    <button id="b-raeume">Räume</button>
+    <button id="b-moebel">Möbel</button>
+    <button id="b-liste">Umzugsliste</button>
+  </nav>
+  <button id="b-fertig" hidden>Wände fertig</button>
+  <p id="meldung" role="status" hidden></p>
+</main>
+<aside id="tafel" hidden></aside>
+<script type="module" src="app.js"></script>
+</body>
+</html>

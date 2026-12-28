@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.pixelboysys.raumplaner",
+  "appName": "Raumplaner",
+  "webDir": "www",
+  "ios": { "contentInset": "never", "backgroundColor": "#1f6a62", "scrollEnabled": false }
+}

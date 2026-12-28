@@ -1,0 +1,22 @@
+{
+  "name": "raumplaner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Raumplaner für iPad und iPhone: Wohnung scannen und in 3D umräumen (Capacitor).",
+  "type": "module",
+  "scripts": {
+    "web": "rm -rf www && mkdir -p www && cp web/index.html web/style.css www/ && esbuild web/app.js --bundle --format=esm --target=safari17 --minify --outfile=www/app.js",
+    "sync": "npm run web && npx cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.6.0",
+    "@capacitor/filesystem": "8.1.5",
+    "@capacitor/ios": "8.6.0",
+    "@capacitor/share": "8.0.3",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.0",
+    "esbuild": "0.25.10"
+  }
+}
