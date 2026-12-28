@@ -499,6 +499,7 @@ function loslassen(e) {
   zeigeWahl()
 }
 buehne.addEventListener('pointerup', loslassen); buehne.addEventListener('pointercancel', loslassen)
+addEventListener('gesturestart', e => e.preventDefault()) // Safari: Seitenzoom mit zwei Fingern
 buehne.addEventListener('contextmenu', e => e.preventDefault())
 buehne.addEventListener('wheel', e => { if (e.target !== $('bild')) return; e.preventDefault(); const r = $('bild').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, p = bodenBei(x, y); blick.weit *= Math.exp(klemm(e.deltaY, -80, 80) * 0.0025); kameraSetzen(); if (p) schiebe(p.x, p.z, x, y) }, { passive: false })
 
