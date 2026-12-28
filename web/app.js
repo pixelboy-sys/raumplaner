@@ -702,7 +702,7 @@ function fahrtBeenden() { if (fahrt) { const z = fahrt.ziel; fahrt = null; misch
 function standNach(f) { const alt = { ...blick }; f(); const ziel = { ...blick }; Object.assign(blick, alt); kameraSetzen(); return ziel }
 
 // ---------- Wandansicht: eine Wand genau von vorne ----------
-let wandblick = null, wandHinweis = false // { raum, i }
+let wandblick = null, wandHinweis = false // { raum, i, zoom: selbst eingestellte Bildgröße und Höhe }
 const wandVor = () => kanten(raumVon(wandblick.raum))[wandblick.i]
 // In der Wandansicht sind nur Sachen zu sehen, die an dieser Wand hängen oder nah davor stehen
 function anDerWand(m) {
@@ -714,10 +714,12 @@ function anDerWand(m) {
 const wandStand = k => standNach(() => {
   const { b, h } = frei(), oben = Math.min(80, h * 0.2), unten = Math.min(130, h * 0.2), proMeter = Math.min(b * 0.86 / (k.l + 0.3), (h - oben - unten) / (k.raum.h + 0.2))
   Object.assign(blick, { x: k.x + k.dx * k.l / 2, y: k.raum.h / 2, z: k.z + k.dz * k.l / 2, dreh: Math.atan2(k.nx, k.nz), neig: Math.PI / 2, fov: 16, weit: $('buehne').clientHeight / 2 / Math.tan(8 * Math.PI / 180) / proMeter })
-  const m = new THREE.Vector3(blick.x, blick.y, blick.z); kameraSetzen(); schiebe(m, b / 2, oben + (h - oben - unten) / 2)
+  const m = new THREE.Vector3(blick.x, blick.y, blick.z); kameraSetzen(); if (wandblick?.zoom) blick.weit = wandblick.zoom.sicht / Math.tan(8 * Math.PI / 180), kameraSetzen()
+  schiebe(m, b / 2, oben + (h - oben - unten) / 2); if (wandblick?.zoom) { blick.y = wandblick.zoom.y; kameraSetzen() }
 })
+const zoomMerken = () => { if (wandblick) wandblick.zoom = { sicht: sichtVon(blick), y: blick.y } } // bleibt beim Wechsel zur nächsten Wand
 function kameraAufWand(k) {
-  wandblick = { raum: k.raum.id, i: k.i }
+  wandblick = { raum: k.raum.id, i: k.i, zoom: wandblick?.zoom }
   if (wahl && !(wahl.art === 'moebel' && steht()[wahl.id] && anDerWand(finde(wahl.id)))) { wahl = null; zeigeTafel(null) }
   fahre(wandStand(k)); knoepfe(); zeigeWandkarte(); zeigeWahl(); if (tafel === 'moebelstueck') zeigeTafel(tafel)
   if (!wandHinweis) { wandHinweis = true; melde('Seitlich wischen dreht zur nächsten Wand. Nach unten ziehen führt wieder raus.') }
@@ -731,10 +733,10 @@ function wandblickAus() {
 function wandDaneben(schritt) { const ks = kanten(raumVon(wandblick.raum)); let i = wandblick.i; do i = (i + schritt + ks.length) % ks.length; while (ks[i].l < 0.4 && i !== wandblick.i); return ks[i] }
 // Wischen in der Wandansicht: seitlich dreht zur Nachbarwand, nach unten kippt die Ansicht heraus
 function wischeWand(dx, dy) {
-  zug.achse ??= Math.abs(dx) > Math.abs(dy) ? 'seite' : 'kippen'; zug.von ??= wandStand(wandVor())
+  zug.achse ??= Math.abs(dx) > Math.abs(dy) ? 'seite' : 'kippen'; zug.von ??= { ...blick }
   if (zug.achse === 'seite') { const s = dx < 0 ? 1 : -1; if (zug.schritt !== s) { zug.schritt = s; zug.nach = wandStand(wandDaneben(s)) } zug.teil = klemm(Math.abs(dx) / (frei().b * 0.55), 0, 1); mischen(zug.von, zug.nach, zug.teil) } else { blick.neig = Math.PI / 2 - Math.max(0, dy) * 0.005; kameraSetzen() }
 }
-function wischenEnde(z) { if (z.achse === 'seite') kameraAufWand(z.teil > 0.18 ? wandDaneben(z.schritt) : wandVor()); else if (blick.neig < 1.35) wandblickAus(); else fahre(z.von) }
+function wischenEnde(z) { if (z.achse === 'seite' && z.teil > 0.18) kameraAufWand(wandDaneben(z.schritt)); else if (z.achse === 'kippen' && blick.neig < 1.35) wandblickAus(); else fahre(z.von) }
 // Kleiner Grundriss: zeigt Raum und Wand, vor der man steht. Antippen springt dorthin.
 function zeigeWandkarte() {
   const [x0, z0, x1, z1] = grenzen(), gr = Math.max(x1 - x0, z1 - z0), k = wandVor(), mx = k.x + k.dx * k.l / 2, mz = k.z + k.dz * k.l / 2, p = gr * 0.045
@@ -826,7 +828,7 @@ function zieheGeste() {
   if (Math.abs(geste.gedreht) > 0.12) geste.dreht = true // erst ab einer deutlichen Drehung, sonst kippt das Bild beim Zoomen
   blick.weit *= geste.weit / n.weit; if (geste.dreht && !wandModus && !wandblick) blick.dreh += d
   kameraSetzen(); if (p) schiebe(p, n.x - r.left, n.y - r.top)
-  Object.assign(geste, n)
+  Object.assign(geste, n); zoomMerken()
 }
 buehne.addEventListener('pointerdown', e => {
   const griff = e.target.closest('.griff')
@@ -867,7 +869,7 @@ function loslassen(e) {
 buehne.addEventListener('pointerup', loslassen); buehne.addEventListener('pointercancel', loslassen)
 addEventListener('gesturestart', e => e.preventDefault()) // Safari: Seitenzoom mit zwei Fingern
 buehne.addEventListener('contextmenu', e => e.preventDefault())
-buehne.addEventListener('wheel', e => { if (e.target !== $('bild')) return; e.preventDefault(); const r = $('bild').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, p = ankerBei(x, y); blick.weit *= Math.exp(klemm(e.deltaY, -80, 80) * 0.0025); kameraSetzen(); if (p) schiebe(p, x, y) }, { passive: false })
+buehne.addEventListener('wheel', e => { if (e.target !== $('bild')) return; e.preventDefault(); const r = $('bild').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, p = ankerBei(x, y); blick.weit *= Math.exp(klemm(e.deltaY, -80, 80) * 0.0025); kameraSetzen(); if (p) schiebe(p, x, y); zoomMerken() }, { passive: false })
 
 // Was auf einem Möbel steht und beim Bewegen mitkommt
 const ladung = (m, s) => m.platz !== 'boden' ? [] : plan.moebel.filter(n => n.platz === 'oben' && steht()[n.id] && drin(umriss(m, s), steht()[n.id].x, steht()[n.id].z)).map(n => { const o = steht()[n.id], a = achsen(s.r), x = o.x - s.x, z = o.z - s.z; return { n, u: x * a.xx + z * a.xz, v: x * a.zx + z * a.zz, r: o.r - s.r } })
