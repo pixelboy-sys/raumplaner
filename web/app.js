@@ -1,6 +1,7 @@
 // Raumplaner: Plan (Daten), 3D-Ansicht, Bedienung und Umwandlung des Raumscans.
 // Alle Längen sind in Metern gespeichert, die Bedienung zeigt Zentimeter.
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem'
 import { Share } from '@capacitor/share'
@@ -28,18 +29,38 @@ const T = {
   herd: ['Herd', 0.6, 0.6, 0.85, '#d5dadd', 'boden'], waschmaschine: ['Waschmaschine', 0.6, 0.6, 0.85, '#f1f3f4', 'boden'],
   spuele: ['Spüle / Waschbecken', 0.6, 0.5, 0.85, '#eef1f2', 'boden'], toilette: ['Toilette', 0.38, 0.65, 0.8, '#f4f6f6', 'boden'],
   wanne: ['Badewanne', 1.7, 0.75, 0.58, '#f4f6f6', 'boden'],
+  ecksofa: ['Ecksofa', 2.6, 1.7, 0.82, '#6f7f86', 'boden'], rundtisch: ['Runder Tisch', 0.9, 0.9, 0.75, '#c39a6b', 'boden'],
+  pctisch: ['Computertisch', 1.6, 0.75, 0.74, '#c39a6b', 'boden'], chefsessel: ['Chefsessel', 0.74, 0.6, 1.15, '#b98f8c', 'boden'],
+  buerostuhl: ['Bürostuhl', 0.62, 0.62, 1.0, '#3a3f45', 'boden'], kleiderstange: ['Kleiderstange', 1.2, 0.45, 1.6, '#3a3f45', 'boden'],
+  waeschestaender: ['Wäscheständer', 1.8, 0.55, 1.0, '#dfe4e6', 'boden'], kratzbaum: ['Kratzbaum', 1.0, 0.62, 1.85, '#54575d', 'boden'],
+  squatrack: ['Squat-Rack', 2.0, 1.22, 2.15, '#d0312d', 'boden'], hantelstaender: ['Hantelständer', 1.2, 0.5, 0.8, '#3a3f45', 'boden'],
   wandregal: ['Wandregal', 0.8, 0.25, 0.04, '#c39a6b', 'wand'], haengeschrank: ['Hängeschrank', 0.8, 0.35, 0.6, '#e8e2d6', 'wand'],
   bild: ['Bild', 0.7, 0.03, 0.5, '#4a6fa5', 'wand'], spiegel: ['Spiegel', 0.5, 0.03, 1.2, '#cfe3ea', 'wand'],
   fernseherwand: ['Fernseher an der Wand', 1.23, 0.06, 0.71, '#1f2326', 'wand'],
   fernseher: ['Fernseher', 1.23, 0.25, 0.76, '#1f2326', 'oben'], monitor: ['Monitor', 0.61, 0.2, 0.48, '#1f2326', 'oben'],
 }
+const GRUPPEN = {
+  'Wohnen und Schlafen': ['bett', 'nachttisch', 'schrank', 'kommode', 'regal', 'kleiderstange', 'sofa', 'ecksofa', 'sessel', 'teppich', 'lampe', 'pflanze'],
+  'Tische und Stühle': ['tisch', 'rundtisch', 'stuhl', 'schreibtisch', 'pctisch', 'buerostuhl', 'chefsessel'],
+  'Küche und Bad': ['kuehlschrank', 'herd', 'spuele', 'waschmaschine', 'toilette', 'wanne', 'waeschestaender'],
+  'Sport, Tier, Sonstiges': ['squatrack', 'hantelbank', 'hantelstaender', 'kratzbaum', 'kasten'],
+  'Hängt an der Wand': ['wandregal', 'haengeschrank', 'bild', 'spiegel', 'fernseherwand'],
+  'Steht auf einem Möbel': ['fernseher', 'monitor'],
+}
+// Einstellungen einzelner Möbel: Schlüssel, Überschrift, Auswahl. Der erste Wert ist der Standard.
+const JANEIN = [['ja', 'Ja'], ['nein', 'Nein']], SEITE = [['links', 'Links'], ['rechts', 'Rechts']]
+const OPTIONEN = {
+  ecksofa: [['seite', 'Lange Seite, von vorne gesehen', SEITE]],
+  pctisch: [['form', 'Tischform', [['gerade', 'Gerade'], ['links', 'Ecke links'], ['rechts', 'Ecke rechts']]], ['schirm', 'Bildschirme', [['1', '1'], ['2', '2'], ['3', '3'], ['tv', 'Fernseher'], ['0', 'Keine']]], ['rechner', 'Rechner', [['unten', 'Darunter'], ['oben', 'Auf dem Tisch'], ['nein', 'Keiner']]], ['boxen', 'Lautsprecher', JANEIN]],
+  squatrack: [['stange', 'Hantelstange', JANEIN], ['ablage', 'Höhe der Stange', [['mitte', 'Mitte'], ['hoch', 'Hoch'], ['tief', 'Tief']]], ['scheiben', 'Scheiben drauf', [['nein', 'Nein'], ['ja', 'Ja']]], ['bank', 'Bank', [['hochkant', 'Hochkant'], ['drin', 'Liegt drin'], ['nein', 'Keine']]], ['dip', 'Dip-Griffe, von vorne gesehen', [['rechts', 'Rechts'], ['links', 'Links'], ['nein', 'Keine']]]],
+}
 const PLATZ = { boden: 'Boden', wand: 'Wand', oben: 'Auf Möbel' }
-const FARBEN = ['#f1f3f4', '#e8e2d6', '#c39a6b', '#7a5236', '#3a3f45', '#7d95a8', '#4a6fa5', '#5c8a4a', '#e9c46a', '#b0573c', '#a34a4a', '#9a7fb0']
+const FARBEN = ['#f1f3f4', '#e8e2d6', '#c39a6b', '#7a5236', '#3a3f45', '#7d95a8', '#4a6fa5', '#5c8a4a', '#e9c46a', '#b0573c', '#a34a4a', '#9a7fb0', '#d0312d', '#b98f8c', '#54575d']
 const BODEN = ['#d9b98c', '#b88a5a', '#8a6242', '#cfd3d2', '#9aa3a3', '#c9c2b4']
 const OEFFNUNG = { tuer: ['Tür', 0.86, 2.0, 0], fenster: ['Fenster', 1.2, 1.3, 0.85], durchgang: ['Durchgang', 1.0, 2.1, 0], heizung: ['Heizung', 1.0, 0.6, 0.12] }
 
 // ---------- Plan ----------
-const moebel = (typ, extra = {}) => { const [name, w, d, h, farbe, platz] = T[typ]; return { id: id(), typ, name, w, d, h, farbe, platz, ...extra } }
+const moebel = (typ, extra = {}) => { const [name, w, d, h, farbe, platz] = T[typ]; return { id: id(), typ, name, w, d, h, farbe, platz, ...OPTIONEN[typ] && { opt: Object.fromEntries(OPTIONEN[typ].map(([k, , w]) => [k, w[0][0]])) }, ...extra } }
 const leererPlan = () => ({ v: 1, raeume: [], moebel: [], varianten: [{ id: id(), name: 'Jetzt', steht: {} }], akt: 0 })
 
 function beispielPlan() {
@@ -158,20 +179,39 @@ function ueberlappt(m1, s1, m2, s2) {
   }
   return { tief, rx, rz }
 }
+// Möbel, die kein einfacher Quader sind: ihre Teile als [x, z, y, Breite, Tiefe, Höhe] ab der Mitte am Boden.
+// So passt ein Tisch in die freie Ecke eines Ecksofas und unter die überstehende Hantelstange.
+const sofaTiefe = m => Math.min(0.95, m.d * 0.6, m.w * 0.45), plattenTiefe = m => Math.min(0.7, m.d * 0.6), ecke = m => m.opt.seite === 'links' || m.opt.form === 'links' ? -1 : 1
+function rackMasse({ w, d, h, opt }) { // Verhältnisse vom echten Rack: Stange 200, Fuß 142 x 122, Rahmen 114 x 81, Höhe 215, Griffe 33 cm
+  const voll = opt.stange === 'ja' ? w : w / 0.71
+  return { voll, px: voll * 0.285, pz: d * 0.332, fuss: voll * 0.71, y: h * { tief: 0.46, mitte: 0.6, hoch: 0.7 }[opt.ablage], griff: voll * 0.165 }
+}
+const FORM = {
+  ecksofa: m => { const t = sofaTiefe(m); return [[0, -(m.d - t) / 2, 0, m.w, t, m.h], [ecke(m) * (m.w - t) / 2, 0, 0, t, m.d, m.h]] },
+  pctisch: m => { const t = m.opt.form === 'gerade' ? m.d : plattenTiefe(m), l = [[0, -(m.d - t) / 2, 0, m.w, t, m.h]]; if (t < m.d) l.push([ecke(m) * (m.w - t) / 2, 0, 0, t, m.d, m.h]); if (m.opt.schirm !== '0') l.push([0, -m.d / 2 + 0.14, m.h, Math.min(m.w, { 1: 0.62, 2: 1.24, 3: 1.75, tv: 1.23 }[m.opt.schirm]), 0.22, m.opt.schirm === 'tv' ? 0.76 : 0.5]); return l },
+  squatrack: m => { const k = rackMasse(m), l = [[0, 0, 0, k.px * 2, m.d, 0.08], [0, 0, 0, k.px * 2, k.pz * 2, m.h], [0, -k.pz, 0, k.fuss, 0.08, 0.08]]; if (m.opt.stange === 'ja') l.push(m.opt.scheiben === 'ja' ? [0, -k.pz + 0.09, k.y - 0.225, m.w, 0.45, 0.45] : [0, -k.pz + 0.09, k.y - 0.03, m.w, 0.06, 0.06]); if (m.opt.dip !== 'nein') l.push([(m.opt.dip === 'links' ? -1 : 1) * (k.px + k.griff / 2), 0, m.h * 0.45, k.griff, k.pz * 2, 0.06]); return l },
+}
+const teile = (m, s) => { const f = FORM[m.typ]?.(m); if (!f) return [{ m, s }]; const a = achsen(s.r); return f.map(([x, z, y, w, d, h]) => ({ m: { w, d, h }, s: { x: s.x + x * a.xx + z * a.zx, z: s.z + x * a.xz + z * a.zz, y: s.y + y, r: s.r } })) }
+// Tiefste Überschneidung zweier Möbel, Teil für Teil und nur dort, wo sie auf gleicher Höhe sind
+function stoss(m1, s1, m2, s2) {
+  let best = null
+  for (const a of teile(m1, s1)) for (const b of teile(m2, s2)) if (hoehenTreffen(a.m, a.s, b.m, b.s)) { const u = ueberlappt(a.m, a.s, b.m, b.s); if (u && !(best?.tief >= u.tief)) best = u }
+  return best
+}
 const hoehenTreffen = (m1, s1, m2, s2) => Math.min(s1.y + m1.h, s2.y + m2.h) - Math.max(s1.y, s2.y) > 0.015
 
 function warnungen(m, s) {
   const w = [], raum = raumBei(s.x, s.z)
   if (!raum) return ['Steht außerhalb der Räume']
-  const rand = umriss({ w: m.w - 0.04, d: Math.max(0.01, m.d - 0.04) }, s)
-  if (!rand.every((p, i) => { const q = rand[(i + 1) % 4]; return drin(raum.ecken, ...p) && drin(raum.ecken, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2) })) w.push('Ragt in die Wand')
+  const passt = t => { const rand = umriss({ w: Math.max(0.01, t.m.w - 0.04), d: Math.max(0.01, t.m.d - 0.04) }, t.s); return rand.every((p, i) => { const q = rand[(i + 1) % 4]; return drin(raum.ecken, ...p) && drin(raum.ecken, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2) }) }
+  if (!teile(m, s).every(passt)) w.push('Ragt in die Wand')
   if (s.y + m.h > raum.h + 0.005) w.push('Ist höher als der Raum')
-  for (const n of plan.moebel) { const t = steht()[n.id]; if (n !== m && t && hoehenTreffen(m, s, n, t) && (ueberlappt(m, s, n, t)?.tief ?? 0) > 0.01) w.push('Überschneidet sich mit ' + n.name) }
-  for (const h of heizungen(raum)) if (hoehenTreffen(m, s, h.m, h.s) && (ueberlappt(m, s, h.m, h.s)?.tief ?? 0) > 0.01) w.push('Überschneidet sich mit der Heizung')
+  for (const n of plan.moebel) { const t = steht()[n.id]; if (n !== m && t && (stoss(m, s, n, t)?.tief ?? 0) > 0.01) w.push('Überschneidet sich mit ' + n.name) }
+  for (const h of heizungen(raum)) if ((stoss(m, s, h.m, h.s)?.tief ?? 0) > 0.01) w.push('Überschneidet sich mit der Heizung')
   if (s.y < 1.9 && m.h > 0.03) for (const { o, wand, bei } of alleLuecken(raum)) if (o.art === 'tuer' || o.art === 'durchgang') {
     const k = kanten(raum)[wand]
-    const t = Math.min(o.w, 0.8), zone = { w: o.w - 0.04, d: t }, ort = { x: k.x + k.dx * bei + k.nx * t / 2, z: k.z + k.dz * bei + k.nz * t / 2, r: Math.atan2(k.nx, k.nz) }
-    if ((ueberlappt(m, s, zone, ort)?.tief ?? 0) > 0.02) w.push(o.art === 'tuer' ? 'Steht vor einer Tür' : 'Steht im Durchgang')
+    const t = Math.min(o.w, 0.8), zone = { w: o.w - 0.04, d: t, h: 1.9 }, ort = { y: 0, x: k.x + k.dx * bei + k.nx * t / 2, z: k.z + k.dz * bei + k.nz * t / 2, r: Math.atan2(k.nx, k.nz) }
+    if ((stoss(m, s, zone, ort)?.tief ?? 0) > 0.02) w.push(o.art === 'tuer' ? 'Steht vor einer Tür' : 'Steht im Durchgang')
   }
   return [...new Set(w)]
 }
@@ -188,9 +228,9 @@ function einrasten(m, s, ohne = []) {
   if (erste) { const w = Math.atan2(erste.k.nx, erste.k.nz); s.r = w + Math.round((s.r - w) / (Math.PI / 2)) * Math.PI / 2 }
   const anWaende = () => { for (let i = 0; i < 2; i++) for (const { k } of nah(0.1)) { const luft = (s.x - k.x) * k.nx + (s.z - k.z) * k.nz - reich(m, s.r, k.nx, k.nz); if (luft < 0.1) { s.x -= luft * k.nx; s.z -= luft * k.nz } } }
   anWaende()
-  for (const n of plan.moebel) { const t = steht()[n.id]; if (n === m || !t || ohne.includes(n.id) || !hoehenTreffen(m, s, n, t)) continue; const u = ueberlappt(m, s, n, t); if (u && u.tief < 0.12) { s.x += u.rx * u.tief; s.z += u.rz * u.tief } }
+  for (const n of plan.moebel) { const t = steht()[n.id]; if (n === m || !t || ohne.includes(n.id)) continue; const u = stoss(m, s, n, t); if (u && u.tief < 0.12) { s.x += u.rx * u.tief; s.z += u.rz * u.tief } }
   anWaende()
-  for (const h of heizungen(raum)) if (hoehenTreffen(m, s, h.m, h.s)) { const u = ueberlappt(m, s, h.m, h.s); if (u && u.tief < 0.25) { s.x += u.rx * u.tief; s.z += u.rz * u.tief } }
+  for (const h of heizungen(raum)) { const u = stoss(m, s, h.m, h.s); if (u && u.tief < 0.25) { s.x += u.rx * u.tief; s.z += u.rz * u.tief } }
 }
 const ablageHoehe = (m, s) => Math.max(0, ...plan.moebel.filter(n => n !== m && n.platz === 'boden' && steht()[n.id] && n.h > 0.03 && drin(umriss(n, steht()[n.id]), s.x, s.z)).map(n => n.h))
 function anWand(m, s, k, t, y) {
@@ -234,11 +274,88 @@ function quader(g, w, h, d, x, y, z, m) { const k = new THREE.Mesh(new THREE.Box
 function rolle(g, r1, r2, h, x, y, z, m) { const k = new THREE.Mesh(new THREE.CylinderGeometry(r1, r2, h, 24), m); k.position.set(x, y + h / 2, z); k.castShadow = k.receiveShadow = true; g.add(k); return k }
 
 // Baut ein erkennbares Möbel in den echten Maßen. Rückseite liegt bei -z, Vorderseite bei +z.
-function baueMoebel({ typ, w, d, h, farbe }) {
+function baueMoebel(moebelstueck) {
+  const { typ, w, d, h, farbe, opt } = moebelstueck
   const g = new THREE.Group(), f = stoff(farbe), t = stoff(dunkel(farbe)), l = stoff(hell(farbe)), metall = stoff('#5b6468', { roughness: 0.5 })
   const q = (...a) => quader(g, ...a), beine = (b, bis, m) => { for (const x of [-1, 1]) for (const z of [-1, 1]) q(b, bis, b, x * (w - b) / 2, 0, z * (d - b) / 2, m) }
   const fronten = (sp, ze, y0 = 0.05) => { for (let i = 0; i < sp; i++) for (let j = 0; j < ze; j++) { const bw = w / sp, bh = (h - y0 - 0.02) / ze; q(bw - 0.012, bh - 0.012, 0.012, -w / 2 + bw * (i + 0.5), y0 + bh * j + 0.006, d / 2 - 0.006, l); q(ze > 1 ? bw * 0.3 : 0.015, ze > 1 ? 0.015 : Math.min(0.2, bh * 0.4), 0.012, -w / 2 + bw * (i + 0.5) + (ze > 1 ? 0 : (i % 2 ? -1 : 1) * bw * 0.4), y0 + bh * (j + 0.5), d / 2 + 0.004, metall) } }
+  const chrom = stoff('#c9ced1', { roughness: 0.25, metalness: 0.5 }), schwarz = stoff('#23262a', { roughness: 0.6 })
+  // Weiches Polster mit runden Kanten, neigt sich um kipp nach hinten
+  const weich = (b, ho, ti, x, y, z, m, kipp = 0, rund = 0.045) => { const k = new THREE.Mesh(new RoundedBoxGeometry(b, ho, ti, 3, Math.min(rund, b * 0.45, ho * 0.45, ti * 0.45)), m); k.position.set(x, y + ho / 2, z); k.rotation.x = kipp; k.castShadow = k.receiveShadow = true; g.add(k); return k }
+  const stab = (a, b, r, m) => { const p = new THREE.Vector3(...a), v = new THREE.Vector3(...b).sub(p), k = new THREE.Mesh(new THREE.CylinderGeometry(r, r, v.length(), 12), m); k.position.copy(p).addScaledVector(v, 0.5); k.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize()); k.castShadow = true; g.add(k); return k }
+  const drehfuss = (r, y, m) => { for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4 + Math.PI / 2, x = Math.cos(a) * r, z = Math.sin(a) * r; stab([0, 0.13, 0], [x, 0.075, z], 0.017, m); const rad = rolle(g, 0.032, 0.032, 0.045, 0, 0, 0, schwarz); rad.position.set(x, 0.033, z); rad.rotation.set(Math.PI / 2, 0, a) } rolle(g, 0.028, 0.028, y - 0.1, 0, 0.1, 0, m) }
+  const schirm = (b, x, z, dreh, y0) => { const k = new THREE.Group(), ho = b * 0.6; quader(k, 0.2, 0.012, 0.18, 0, 0, 0, schwarz); quader(k, 0.04, 0.14, 0.03, 0, 0, -0.03, schwarz); quader(k, b, ho, 0.03, 0, 0.1, 0, schwarz); quader(k, b - 0.025, ho - 0.025, 0.004, 0, 0.1125, 0.016, stoff('#30505c', { roughness: 0.25 })); k.position.set(x, y0, z); k.rotation.y = dreh; g.add(k) }
   switch (typ) {
+    case 'chefsessel': {
+      const sitz = h * 0.42, hell2 = stoff('#cfd2c3'), k = -0.2, lehne = h - sitz, oben = y => -d / 2 + 0.2 - (y - sitz) * 0.17
+      drehfuss(Math.min(w, d) * 0.46, sitz - 0.1, chrom)
+      weich(w * 0.76, 0.13, d * 0.9, 0, sitz - 0.13, d * 0.04, f); weich(w * 0.42, 0.03, d * 0.74, 0, sitz - 0.015, d * 0.08, hell2)
+      weich(w * 0.66, lehne * 0.97, 0.09, 0, sitz, oben(sitz + lehne / 2) - 0.05, f, k)
+      for (let i = 0; i < 3; i++) { const y = sitz + 0.03 + lehne * 0.31 * i; weich(w * 0.36, lehne * 0.3, 0.07, 0, y, oben(y + lehne * 0.15) + 0.005, hell2, k, 0.03) }
+      for (const x of [-1, 1]) {
+        weich(w * 0.17, lehne * 0.6, 0.12, x * w * 0.29, sitz + 0.03, oben(sitz + lehne * 0.33) + 0.02, f, k).rotation.y = -x * 0.35
+        weich(w * 0.15, lehne * 0.29, 0.11, x * w * 0.27, sitz + lehne * 0.67, oben(sitz + lehne * 0.8) + 0.03, f, k).rotation.y = -x * 0.45
+        const ax = x * (w / 2 - 0.05); weich(0.1, 0.075, d * 0.62, ax, sitz + 0.17, d * 0.1, f); for (const z of [-0.08, 0.3]) stab([ax, sitz + 0.18, d * z], [x * w * 0.36, sitz - 0.09, d * z], 0.011, chrom)
+      } break }
+    case 'buerostuhl': drehfuss(Math.min(w, d) * 0.46, h * 0.45, metall); weich(w * 0.8, 0.08, d * 0.8, 0, h * 0.45, 0.02, f); weich(w * 0.72, h * 0.42, 0.06, 0, h * 0.58, -d / 2 + 0.09, f, -0.08); stab([0, h * 0.45, -d * 0.2], [0, h * 0.7, -d / 2 + 0.07], 0.02, metall); for (const x of [-1, 1]) { stab([x * w * 0.4, h * 0.48, 0], [x * w * 0.45, h * 0.66, 0], 0.013, metall); weich(0.06, 0.03, d * 0.42, x * w * 0.45, h * 0.66, 0, schwarz) } break
+    case 'kratzbaum': {
+      const sisal = stoff('#d8c7a0'), creme = stoff('#d9d0bb'), loch = stoff('#191a1d'), seil = stoff('#cfc3a5'), p = 0.042
+      const pfosten = (x, z, y0, y1) => { rolle(g, p, p, (y1 - y0) * h, x * w, y0 * h, z * d, f); rolle(g, p + 0.003, p + 0.003, (y1 - y0) * h * 0.42, x * w, (y0 + (y1 - y0) * 0.29) * h, z * d, sisal) }
+      const bogen = (x, y, z, b, ho) => { const form = new THREE.Shape(); form.moveTo(-b / 2, 0); form.lineTo(-b / 2, ho - b / 2); form.absarc(0, ho - b / 2, b / 2, Math.PI, 0, true); form.lineTo(b / 2, 0); const k = new THREE.Mesh(new THREE.ShapeGeometry(form), loch); k.position.set(x, y, z); g.add(k); const ring = new THREE.Mesh(new THREE.TorusGeometry(b / 2, 0.007, 6, 20, Math.PI), seil); ring.position.set(x, y + ho - b / 2, z); g.add(ring) }
+      const mulde = (x, y, z, rad) => { const k = new THREE.Mesh(new THREE.SphereGeometry(rad, 24, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), stoff(farbe, { side: THREE.DoubleSide })); k.scale.y = 0.65; k.position.set(x, y, z); k.castShadow = true; g.add(k); const ring = new THREE.Mesh(new THREE.TorusGeometry(rad, 0.02, 10, 28), f); ring.rotation.x = Math.PI / 2; ring.position.set(x, y, z); ring.castShadow = true; g.add(ring) }
+      weich(w * 0.6, 0.03, d * 0.92, -w * 0.02, 0, 0, t, 0, 0.012)
+      weich(w * 0.4, h * 0.24, d * 0.62, -w * 0.06, 0.02, d * 0.1, f); bogen(-w * 0.04, 0.05, d * 0.41 + 0.004, 0.17, h * 0.15)
+      pfosten(-0.2, -0.3, 0.02, 0.51); pfosten(0.18, -0.3, 0.02, 0.51); pfosten(0.22, 0.28, 0.02, 0.83)
+      rolle(g, 0.13, 0.13, 0.035, w * 0.24, h * 0.24, d * 0.2, f)
+      weich(w * 0.48, 0.035, d * 0.75, 0, h * 0.375, 0, f, 0, 0.015)
+      pfosten(-0.16, 0.2, 0.25, 0.35); mulde(-w / 2 + 0.2, h * 0.42, d * 0.5 - 0.21, 0.18)
+      { const rampe = q(0.13, 0.02, Math.hypot(h * 0.12, 0.2), w * 0.06, h * 0.445, d * 0.12, sisal); rampe.rotation.x = Math.atan2(h * 0.12, 0.2) }
+      weich(w * 0.54, h * 0.165, d * 0.66, -w * 0.03, h * 0.51, -d * 0.08, f); bogen(w * 0.1, h * 0.53, d * 0.25 + 0.004, 0.17, h * 0.115)
+      mulde(w / 2 - 0.17, h * 0.63, d * 0.12, 0.15)
+      pfosten(-0.2, -0.05, 0.67, 0.95); weich(w * 0.44, 0.085, d * 0.72, -w * 0.2, h - 0.085, -d * 0.05, creme)
+      pfosten(0.08, -0.25, 0.67, 0.83); weich(w * 0.46, 0.075, d * 0.72, w * 0.2, h * 0.825, 0, f)
+      stab([w * 0.36, h * 0.825, d * 0.3], [w * 0.36, h * 0.74, d * 0.3], 0.003, seil); { const ball = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 10), creme); ball.position.set(w * 0.36, h * 0.73, d * 0.3); g.add(ball) } break }
+    case 'squatrack': {
+      const { voll, px, pz, fuss, y, griff } = rackMasse(moebelstueck), b = 0.06, x1 = px - b / 2, z1 = pz - b / 2, k = h / 2.15
+      for (const x of [-1, 1]) {
+        q(b, b, d, x * x1, 0, 0, schwarz); q(b, b, 2 * pz, x * x1, h - 0.13 * k, 0, schwarz)
+        for (const z of [-1, 1]) q(b, h - (z > 0 ? 0 : 0.06 * k), b, x * x1, 0, z * z1, schwarz)
+        q(b * 0.8, b, 2 * z1, x * x1, 0.36 * k, 0, f); for (const z of [-1, 1]) q(b + 0.02, 0.17 * k, b + 0.02, x * x1, 0.3 * k, z * z1, f) // Sicherheitsablage
+        q(b + 0.02, 0.12, b + 0.02, x * x1, y - 0.1, -z1, f); q(b * 0.7, 0.03, 0.1, x * x1, y - 0.045, -z1 + 0.07, f); q(b * 0.7, 0.06, 0.015, x * x1, y - 0.045, -z1 + 0.12, f) // Haken
+        for (let i = 0; i < 12; i++) q(0.014, 0.014, b + 0.004, x * x1, h * (0.3 + i * 0.05), z1, stoff('#8b9296'))
+      }
+      q(fuss, b, b, 0, 0, -z1, schwarz); q(2 * px, b, b, 0, h - 0.13 * k, -z1, schwarz)
+      { const m = px * 0.62, u = h - 0.09 * k, o = h - 0.018, v = [z1, z1 - 0.2]; for (const z of v) { stab([-x1, u, z], [-m, o, z], 0.017, f); stab([-m, o, z], [m, o, z], 0.017, f); stab([m, o, z], [x1, u, z], 0.017, f) } for (const x of [-m, -m * 0.35, m * 0.35, m]) stab([x, o, v[0]], [x + (Math.abs(x) < m ? Math.sign(x) * 0.07 : 0), o, v[1]], 0.014, f) } // Klimmzugstange
+      stab([0.08, h - 0.13 * k, -z1 + 0.05], [0.08, 0.22, -z1 + 0.05], 0.005, schwarz); q(0.2, 0.09, 0.2, 0.08, 0.06, -z1 + 0.13, schwarz); rolle(g, 0.045, 0.045, 0.1, 0.08, 0.15, -z1 + 0.05, schwarz) // Seilzug
+      if (opt.stange === 'ja') {
+        const z = -pz + 0.09, e = voll / 2, h1 = Math.min(0.32, e - px - 0.06); stab([-e, y, z], [e, y, z], 0.014, chrom); for (const x of [-1, 1]) { stab([x * (e - h1), y, z], [x * e, y, z], 0.025, chrom); if (opt.scheiben === 'ja') { stab([x * (e - h1 + 0.01), y, z], [x * (e - h1 + 0.06), y, z], 0.225, schwarz); stab([x * (e - h1 + 0.065), y, z], [x * (e - h1 + 0.1), y, z], 0.17, f) } }
+      }
+      if (opt.dip !== 'nein') { const x = opt.dip === 'links' ? -1 : 1; for (const z of [-1, 1]) { q(b + 0.02, 0.15, b + 0.02, x * x1, h * 0.45 - 0.05, z * z1, f); stab([x * x1, h * 0.46, z * z1], [x * (px + griff), h * 0.46, z * z1], 0.017, f); stab([x * (px + griff - 0.13), h * 0.46, z * z1], [x * (px + griff), h * 0.46, z * z1], 0.021, schwarz) } }
+      if (opt.bank === 'hochkant') { const x = px * 0.5, z = -z1 + 0.22; q(0.07, 1.15 * k, 0.07, x, 0.12, z, f); q(0.42, 0.06, 0.07, x, 0.08, z, f); for (const i of [-1, 1]) q(0.05, 0.08, 0.05, x + i * 0.17, 0, z, schwarz); weich(0.26, 0.72 * k, 0.08, x, 0.2, z - 0.08, schwarz); weich(0.26, 0.36 * k, 0.08, x, 0.95 * k, z - 0.08, schwarz) }
+      if (opt.bank === 'drin') { const l = d * 0.98, z = 0.02; weich(0.28, 0.08, l * 0.66, 0, 0.37, z - l * 0.16, schwarz); weich(0.28, 0.08, l * 0.3, 0, 0.37, z + l * 0.34, schwarz); q(0.07, 0.07, l * 0.86, 0, 0.29, z, f); for (const i of [-1, 1]) { q(0.45, 0.05, 0.06, 0, 0, z + i * l * 0.38, f); q(0.06, 0.28, 0.06, 0, 0.03, z + i * l * 0.38, f) } }
+      break }
+    case 'hantelstaender': for (const x of [-1, 1]) { q(0.05, h, 0.05, x * (w / 2 - 0.04), 0, -d * 0.2, metall); q(0.06, 0.05, d, x * (w / 2 - 0.04), 0, 0, metall) } for (const [e, z] of [[0.35, 0.1], [0.82, -0.05]]) { q(w, 0.03, d * 0.5, 0, h * e, d * z, metall); const n = Math.max(2, Math.floor(w / 0.2)); for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * w / n, r = 0.045 + 0.012 * (i % 4) * (e < 0.5 ? 1 : 0.7), y = h * e + 0.03 + r; stab([x, y, d * z - 0.09], [x, y, d * z + 0.09], 0.014, chrom); for (const s of [-1, 1]) stab([x, y, d * z + s * 0.06], [x, y, d * z + s * 0.14], r, f) } } break
+    case 'kleiderstange': for (const x of [-1, 1]) { stab([x * (w / 2 - 0.02), 0.02, 0], [x * (w / 2 - 0.02), h - 0.015, 0], 0.015, f); stab([x * (w / 2 - 0.02), 0.02, -d / 2], [x * (w / 2 - 0.02), 0.02, d / 2], 0.015, f) } stab([-w / 2, h - 0.02, 0], [w / 2, h - 0.02, 0], 0.015, f); stab([-w / 2, 0.12, 0], [w / 2, 0.12, 0], 0.012, f); { const bunt = ['#b0573c', '#4a6fa5', '#e8e2d6', '#3a3f45', '#5c8a4a', '#9a7fb0'], n = Math.floor(w * 0.75 / 0.075); for (let i = 0; i < n; i++) weich(0.04, h * (0.4 + 0.07 * (i % 3)), d * 0.85, (i - (n - 1) / 2) * 0.075, h - 0.07 - h * (0.4 + 0.07 * (i % 3)), 0, stoff(bunt[i % 6])) } break
+    case 'waeschestaender': for (const x of [-1, 1]) { stab([x * w * 0.3, 0, -d / 2], [x * w * 0.3, h * 0.92, d / 2 - 0.03], 0.011, f); stab([x * w * 0.3, 0, d / 2], [x * w * 0.3, h * 0.92, -d / 2 + 0.03], 0.011, f) } for (let i = 0; i < 9; i++) { const z = (i / 8 - 0.5) * (d - 0.06); stab([-w * 0.3, h * 0.92, z], [w * 0.3, h * 0.92, z], 0.004, f); for (const x of [-1, 1]) stab([x * w * 0.3, h * 0.92, z], [x * w / 2, h - 0.005, z], 0.004, f) } for (const x of [-1, 1]) stab([x * w / 2, h - 0.01, -d / 2 + 0.03], [x * w / 2, h - 0.01, d / 2 - 0.03], 0.01, f); break
+    case 'rundtisch': { const r = Math.min(w, d) / 2, k = rolle(g, 1, 1, 0.035, 0, h - 0.035, 0, f); k.scale.set(w / 2, 1, d / 2); rolle(g, 0.04, 0.05, h - 0.035, 0, 0, 0, t); rolle(g, r * 0.5, r * 0.55, 0.03, 0, 0, 0, t); break }
+    case 'ecksofa': {
+      const tief = sofaTiefe(moebelstueck), e = ecke(moebelstueck), sitz = h * 0.5, lehne = 0.2, arm = 0.18, y = 0.05
+      weich(w, sitz * 0.62, tief, 0, y, -(d - tief) / 2, t); weich(tief, sitz * 0.62, d, e * (w - tief) / 2, y, 0, t)
+      weich(w, h - y, lehne, 0, y, -(d - lehne) / 2, f); weich(lehne, h - y, d * 0.82, e * (w - lehne) / 2, y, -d * 0.09, f); weich(arm, h * 0.68, tief, -e * (w - arm) / 2, y, -(d - tief) / 2, f)
+      const frei2 = w - tief - arm, n = Math.max(1, Math.round(frei2 / 0.75)); for (let i = 0; i < n; i++) weich(frei2 / n - 0.012, sitz * 0.36, tief - lehne, e * (-w / 2 + arm + frei2 / n * (i + 0.5)), y + sitz * 0.6, -(d - tief) / 2 + lehne / 2, l)
+      weich(tief - lehne, sitz * 0.36, d - lehne, e * (w / 2 - lehne - (tief - lehne) / 2), y + sitz * 0.6, lehne / 2, l); weich(0.42, 0.4, 0.13, e * (w / 2 - lehne - 0.3), y + sitz * 0.9, -d / 2 + lehne + 0.1, f, -0.25); break }
+    case 'pctisch': {
+      const eck = opt.form !== 'gerade', tief = eck ? plattenTiefe(moebelstueck) : d, e = ecke(moebelstueck), hz = -d / 2 + 0.13
+      q(w, 0.03, tief, 0, h - 0.03, -(d - tief) / 2, f); if (eck) q(tief, 0.03, d - tief, e * (w - tief) / 2, h - 0.03, tief / 2, f)
+      const bein = (x, z) => q(0.045, h - 0.03, 0.045, x, 0, z, metall), rx = w / 2 - 0.04, rz = d / 2 - 0.04
+      for (const x of [-1, 1]) bein(x * rx, -rz); bein(-e * rx, -d / 2 + tief - 0.04); if (eck) { bein(e * rx, rz); bein(e * (w / 2 - tief + 0.04), rz) } else bein(e * rx, rz)
+      const n = opt.schirm === 'tv' ? 1 : +opt.schirm, sb = opt.schirm === 'tv' ? Math.min(1.1, w * 0.85) : Math.min(0.6, w / Math.max(1, n) * 0.95)
+      for (let i = 0; i < n; i++) { const p = i - (n - 1) / 2; schirm(sb, p * sb * 0.98, hz + Math.abs(p) * 0.05 * (n > 2 ? 1 : 0), -p * (n > 2 ? 0.3 : 0.12), h) }
+      weich(0.42, 0.022, 0.13, 0, h, -d / 2 + tief * 0.62, schwarz, 0, 0.008); weich(0.06, 0.03, 0.1, 0.32, h, -d / 2 + tief * 0.62, schwarz, 0, 0.012); q(0.85, 0.003, 0.32, 0.08, h, -d / 2 + tief * 0.63, stoff('#4a5358')).castShadow = false
+      const pc = (x, y0, z) => { q(0.21, 0.44, 0.42, x, y0, z, schwarz); q(0.004, 0.38, 0.36, x - Math.sign(x) * 0.107, y0 + 0.03, z, stoff('#4b7f92', { emissive: '#3f8fb0', emissiveIntensity: 0.5 })) }
+      if (opt.rechner === 'unten') pc(-e * (w / 2 - 0.2), 0.02, -d / 2 + 0.26); if (opt.rechner === 'oben') pc(-e * (w / 2 - 0.12), h, -d / 2 + 0.23)
+      if (opt.boxen === 'ja') for (const x of [-1, 1]) { const bx = x * Math.min(w / 2 - (opt.rechner === 'oben' && x === -e ? 0.32 : 0.08), n * sb / 2 + 0.12); q(0.12, 0.2, 0.13, bx, h, hz + 0.03, schwarz); const m = rolle(g, 0.042, 0.042, 0.006, 0, 0, 0, metall); m.rotation.x = Math.PI / 2; m.position.set(bx, h + 0.075, hz + 0.098) }
+      break }
     case 'bett': { const u = h * 0.45; q(w, u, d, 0, 0, 0, t); q(w - 0.06, h * 0.35, d - 0.1, 0, u, 0.02, stoff('#f7f5f0')); q(w - 0.03, h * 0.38, d * 0.62, 0, u, d * 0.17, f); q(w, h, 0.05, 0, 0, -d / 2 + 0.025, t); const n = w > 1.2 ? 2 : 1; for (let i = 0; i < n; i++) q(w / n * 0.78, h * 0.18, d * 0.17, (i - (n - 1) / 2) * w / n, u + h * 0.35, -d / 2 + d * 0.14, stoff('#fff')); break }
     case 'sofa': case 'sessel': { const a = Math.min(0.2, w * 0.18), sitz = h * 0.5, n = typ === 'sofa' ? Math.max(2, Math.round((w - 2 * a) / 0.75)) : 1; q(w, sitz * 0.7, d, 0, 0.04, 0, t); q(w, h - 0.04, d * 0.25, 0, 0.04, -d * 0.375, f); for (const s of [-1, 1]) q(a, h * 0.7, d, s * (w - a) / 2, 0.04, 0, f); for (let i = 0; i < n; i++) { const b = (w - 2 * a) / n; q(b - 0.02, sitz * 0.35, d * 0.72, -w / 2 + a + b * (i + 0.5), sitz * 0.7 + 0.04, d * 0.13, l) } break }
     case 'stuhl': q(w, 0.04, d, 0, h * 0.5, 0, f); beine(0.035, h * 0.5, t); q(w, h * 0.32, 0.03, 0, h * 0.68, -d / 2 + 0.015, f); for (const s of [-1, 1]) q(0.035, h * 0.5, 0.03, s * (w / 2 - 0.018), h * 0.5, -d / 2 + 0.015, t); break
@@ -352,18 +469,18 @@ function zeigeWahl() {
 // Gelbe Fläche an der Kante, die beim Ändern der Größe stehen bleibt
 function zeigeAnker(m, s) {
   const g = new THREE.Group(); g.position.set(s.x, s.y, s.z); g.rotation.y = s.r; extra.add(g)
-  const platte = (b, h, x, y, z, dreh) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(b, h), new THREE.MeshBasicMaterial({ color: '#ffd21f', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthTest: false })); p.renderOrder = 8; p.position.set(x, y, z); p.rotation.set(...dreh); g.add(p) }
+  const platte = (b, h, x, y, z, dreh, dicht = 0.16) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(b, h), new THREE.MeshBasicMaterial({ color: '#ffd21f', transparent: true, opacity: dicht, side: THREE.DoubleSide, depthTest: false })); p.renderOrder = 8; p.position.set(x, y, z); p.rotation.set(...dreh); g.add(p) }
   const w = ankerSeite(m, 'w'), d = ankerSeite(m, 'd'), h = ankerSeite(m, 'h')
-  const leiste = (b, t, x, z) => { platte(b, t, x, m.h + 0.012, z, [Math.PI / 2, 0, 0]) } // dazu ein Streifen oben, damit man es auch von oben sieht
+  const leiste = (b, t, x, z) => { platte(b, t, x, m.h + 0.012, z, [Math.PI / 2, 0, 0], 0.85); platte(b, t, x, 0.012, z, [Math.PI / 2, 0, 0], 0.85) } // dazu kräftige Streifen oben und am Boden
   if (w) { platte(m.d, m.h, w * (m.w / 2 + 0.008), m.h / 2, 0, [0, Math.PI / 2, 0]); leiste(0.05, m.d, w * (m.w / 2 - 0.025), 0) }
   if (d && m.platz !== 'wand') { platte(m.w, m.h, 0, m.h / 2, d * (m.d / 2 + 0.008), [0, 0, 0]); leiste(m.w, 0.05, 0, d * (m.d / 2 - 0.025)) }
-  if (h && m.platz === 'wand') platte(m.w, m.d, 0, h < 0 ? -0.008 : m.h + 0.008, 0, [Math.PI / 2, 0, 0])
+  if (h && m.platz === 'wand') platte(m.w, m.d, 0, h < 0 ? -0.008 : m.h + 0.008, 0, [Math.PI / 2, 0, 0], 0.85)
 }
 function abstaende(m, s, schild, linie) {
   const raum = raumBei(s.x, s.z); if (!raum) return
   const a = achsen(s.r), y = m.platz === 'wand' ? s.y + m.h / 2 : s.y + Math.min(m.h, 0.4)
   const strecken = kanten(raum).map(k => [k.x, k.z, k.x + k.dx * k.l, k.z + k.dz * k.l])
-  for (const n of plan.moebel) { const t = steht()[n.id]; if (n !== m && t && hoehenTreffen(m, s, n, t)) { const u = umriss(n, t); u.forEach((p, i) => strecken.push([...p, ...u[(i + 1) % 4]])) } }
+  for (const n of plan.moebel) { const t = steht()[n.id]; if (n !== m && t) for (const b of teile(n, t)) if (hoehenTreffen(m, s, b.m, b.s)) { const u = umriss(b.m, b.s); u.forEach((p, i) => strecken.push([...p, ...u[(i + 1) % 4]])) } }
   for (const h of heizungen(raum)) if (hoehenTreffen(m, s, h.m, h.s)) { const u = umriss(h.m, h.s); u.forEach((p, i) => strecken.push([...p, ...u[(i + 1) % 4]])) }
   const richtungen = [[a.xx, a.xz, m.w / 2], [-a.xx, -a.xz, m.w / 2]]
   if (m.platz !== 'wand') richtungen.push([a.zx, a.zz, m.d / 2], [-a.zx, -a.zz, m.d / 2])
@@ -816,13 +933,14 @@ const TAFELN = {
     return kopf('Möbel') + `<button class="haupt" data-t="neu" style="width:100%">Neues Möbel anlegen</button><h3>Ablage</h3>` + (orte.get('').map(m => zeile(m)).join('') || '<p>Leer. Was gerade keinen Platz hat, landet hier.</p>') +
       [...orte].filter(([k, l]) => k && l.length).map(([k, l]) => `<h3>${esc(raumVon(k)?.name ?? 'Außerhalb der Räume')}</h3>` + l.map(m => zeile(m, true)).join('')).join('')
   },
-  vorlagen: () => kopf('Was ist es?') + '<p>Maße, Name und Farbe änderst du im nächsten Schritt.</p>' + Object.entries(PLATZ).map(([p, n]) => `<h3>${{ boden: 'Steht auf dem Boden', wand: 'Hängt an der Wand', oben: 'Steht auf einem Möbel' }[p]}</h3><div class="vorlagen">${Object.entries(T).filter(([, v]) => v[5] === p).map(([k, v]) => `<button data-t="vorlage" data-w="${k}">${v[0]}<small>${cm(v[1])} × ${cm(v[2])} × ${cm(v[3])} cm</small></button>`).join('')}</div>`).join(''),
+  vorlagen: () => kopf('Was ist es?') + '<p>Maße, Name und Farbe änderst du im nächsten Schritt.</p>' + Object.entries(GRUPPEN).map(([n, l]) => `<h3>${n}</h3><div class="vorlagen">${l.map(k => `<button data-t="vorlage" data-w="${k}">${T[k][0]}<small>${cm(T[k][1])} × ${cm(T[k][2])} × ${cm(T[k][3])} cm</small></button>`).join('')}</div>`).join(''),
   moebelstueck() {
     const m = finde(wahl.id), s = steht()[m.id], grad = s && Math.round(((s.r * 180 / Math.PI) % 360 + 360) % 360)
     return kopf(m.name) + (s ? warnungen(m, s).map(w => `<p class="warnung">${esc(w)}</p>`).join('') : '') + `<label>Name<input id="f-name" data-f="name" value="${esc(m.name)}"></label>${massZeile(m, 'w')}${massZeile(m, 'd')}${massZeile(m, 'h')}${s ? '<p>Die gelbe Kante bleibt stehen.</p>' : ''}` +
       `<div class="wahl">${Object.entries(PLATZ).map(([k, n]) => `<button data-t="platz" data-w="${k}" class="${m.platz === k ? 'an' : ''}">${n}</button>`).join('')}</div>` +
       (!s ? '<button class="haupt" data-t="hin" data-w="' + m.id + '" style="width:100%">Hinstellen</button>' : m.platz === 'wand' ? zahl('y', 'Unterkante über dem Boden cm', cm(s.y), 'min="0"') : `<div class="reihe"><button data-t="dreh" data-w="90">90° links</button><button data-t="dreh" data-w="-90">90° rechts</button></div><label>Drehung <span id="grad">${grad}</span>°<input type="range" id="f-r" data-f="r" min="0" max="359" value="${grad}"></label>`) +
-      farbwahl(FARBEN, m.farbe) + `<div class="reihe">${s ? '<button data-t="ablage">In die Ablage</button>' : ''}<button data-t="doppelt">Duplizieren</button><button class="weg" data-t="loeschen">Löschen</button></div>`
+      (OPTIONEN[m.typ] ?? []).filter(([k]) => m.typ !== 'squatrack' || m.opt.stange === 'ja' || !['ablage', 'scheiben'].includes(k)).map(([k, name, werte]) => `<h3>${name}</h3><div class="wahl viele">${werte.map(([w, n]) => `<button data-t="opt" data-w="${k}:${w}" class="${m.opt[k] === w ? 'an' : ''}">${n}</button>`).join('')}</div>`).join('') +
+      '<h3>Farbe</h3>' + farbwahl(FARBEN, m.farbe) + `<div class="reihe">${s ? '<button data-t="ablage">In die Ablage</button>' : ''}<button data-t="doppelt">Duplizieren</button><button class="weg" data-t="loeschen">Löschen</button></div>`
   },
   raeume: () => kopf('Räume') + (gescannt ? '<p>Der neue Scan liegt rechts neben den alten Räumen. Zum Verschieben den Raum öffnen und auf „Wände, Türen, Heizung“ tippen.</p><div class="reihe"><button data-t="scanneu">Nur diesen Scan behalten</button></div>' : '') + plan.raeume.map(r => `<div class="zeile"><div><input id="n-${r.id}" data-raumname="${r.id}" aria-label="Name des Raums" value="${esc(r.name)}"><small>${flaeche(r.ecken).toFixed(1).replace('.', ',')} m²</small></div><button data-t="raum" data-w="${r.id}">Öffnen</button></div>`).join('') + `<div class="reihe"><button class="haupt" data-t="raumneu">Raum von Hand anlegen</button></div>` + (NATIV ? '<h3>Letzter Scan</h3><div class="reihe"><button data-t="scanholen">Noch einmal einfügen</button><button data-t="scanteilen">Als Datei teilen</button></div>' : '<p>Der Raumscan läuft nur in der App auf einem iPad oder iPhone mit Laserscanner.</p>'),
   raum() { const r = raumVon(wahl.id); return kopf(r.name) + `<label>Name<input id="f-name" data-f="name" value="${esc(r.name)}"></label><div class="drei">${zahl('h', 'Raumhöhe cm', cm(r.h), 'min="100"')}</div><p>${flaeche(r.ecken).toFixed(1).replace('.', ',')} m² Fläche</p><div class="reihe"><button class="haupt" data-t="waende">Wände, Türen, Heizung</button><button data-t="naeher">Heranholen</button></div><div class="reihe"><button data-t="raumdreh" data-w="90">Raum 90° drehen</button><button class="weg" data-t="raumweg">Raum löschen</button></div><h3>Boden</h3>${farbwahl(BODEN, r.boden)}` },
@@ -862,11 +980,18 @@ const TUN = {
   hin: w => hinstellen(finde(w)),
   zeigen(w) { const s = steht()[w]; wahl = { art: 'moebel', id: w }; zeigeTafel('moebelstueck'); insBild(s.x, s.z); zeigeWahl() },
   platz(p) { const m = finde(wahl.id), s = steht()[m.id]; m.platz = p; if (s) { if (p === 'wand') { const n = naechsteWand(s.x, s.z, kanten(raumBei(s.x, s.z) ?? plan.raeume[0])); anWand(m, s, n.k, n.t, 1.2) } else s.y = p === 'oben' ? ablageHoehe(m, s) : 0 } geaendert(); zeigeTafel(tafel) },
+  opt(a) {
+    const m = finde(wahl.id), [k, w] = a.split(':'), alt = m.opt[k]; if (alt === w) return
+    m.opt[k] = w // ohne Stange ist das Rack nur so breit wie sein Fuß, und ein Ecktisch reicht weiter in den Raum
+    if (k === 'stange') { const seite = anker.w; anker.w = 0; setzeMass(m, 'w', w === 'ja' ? m.w / 0.71 : m.w * 0.71); anker.w = seite }
+    if (k === 'form' && (alt === 'gerade') !== (w === 'gerade')) { const seite = anker.d; anker.d = -1; setzeMass(m, 'd', w === 'gerade' ? plattenTiefe(m) * 1.07 : Math.max(1.4, m.d * 1.8)); anker.d = seite }
+    massStart = null; geaendert(); zeigeTafel(tafel)
+  },
   anker(a) { anker[a[0]] = +a.slice(1); zeigeTafel(tafel); zeigeWahl() },
   dreh(g) { const m = finde(wahl.id), s = steht()[m.id]; dreheMoebel(m, s.r + g * Math.PI / 180); einrasten(m, s); geaendert(); zeigeTafel(tafel) },
   farbe(f) { if (tafel === 'raum') raumVon(wahl.id).boden = f; else finde(wahl.id).farbe = f; geaendert(); zeigeTafel(tafel) },
   ablage() { delete steht()[wahl.id]; wahl = null; geaendert(); zeigeTafel('moebel') },
-  doppelt() { const m = { ...finde(wahl.id), id: id() }; plan.moebel.push(m); if (plan.raeume.length) hinstellen(m); else geaendert() },
+  doppelt() { const m = { ...structuredClone(finde(wahl.id)), id: id() }; plan.moebel.push(m); if (plan.raeume.length) hinstellen(m); else geaendert() },
   loeschen() { plan.moebel = plan.moebel.filter(m => m.id !== wahl.id); for (const v of plan.varianten) delete v.steht[wahl.id]; wahl = null; geaendert(); zeigeTafel(null); melde('Gelöscht. „Rückgängig“ holt es zurück.') },
   raum(r) { wahl = { art: 'raum', id: r }; zeigeTafel('raum'); kameraAufRaum(raumVon(r)); zeigeWahl() },
   raumneu: neuerRaum, waende: () => wandModusAn(raumVon(wahl.id)), naeher: () => kameraAufRaum(raumVon(wahl.id)),
@@ -929,4 +1054,4 @@ if (NATIV) {
   visualViewport.addEventListener('resize', () => { if (visualViewport.scale > 1.01) RoomScan.resetZoom() }) // nach einem Doppeltipp zurück auf normale Größe
 }
 $('bild').addEventListener('webglcontextrestored', baue)
-window.raumplaner = { plan: () => plan, scanUmwandeln, koerper, kamera, blick, setzePlan, leererPlan } // für automatische Tests
+window.raumplaner = { plan: () => plan, kameraSetzen, warnungen, stoss, scanUmwandeln, koerper, kamera, blick, setzePlan, leererPlan } // für automatische Tests
