@@ -77,6 +77,8 @@ textarea{min-height:90px}
 .farben{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
 .farben button{min-height:44px;width:44px;padding:0;background:none!important;display:grid;place-items:center}
 .farben i{width:32px;height:32px;border-radius:50%;border:1px solid #0004}
+.eigene{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}
+.eigene input{width:64px;height:44px;padding:4px}
 .farben .an i{outline:3px solid var(--ink);outline-offset:2px}
 .zeile{display:flex;align-items:center;gap:10px;border-top:1px solid var(--linie);padding:8px 0}
 .zeile>div{flex:1;overflow-wrap:anywhere}
